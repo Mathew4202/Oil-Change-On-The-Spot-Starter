@@ -78,19 +78,18 @@ test("the car a PartSource line is for, in plain words", () => {
   assert.equal(s.items[0].car?.model, "Escape");
 });
 
-test("PartSource: always the 7-digit PROD NO, even when the model put the PART NO first; the PART NO is kept as the alias", () => {
+test("PartSource: the PART NO (on the box) is the part number; the 7-digit PROD NO is ignored", () => {
   const s = cleanScan({ vendor: "PartSource", total: 6.48, items: [
     { description: "Oil Filter", part_number: "CPH9688", alt_part_number: "0179939", qty: 1, unit_price: 3.24, line_total: 3.24, category: "oil_filter",
       car: { year: 2011, make: "HYUNDAI TRUCK", model: "TUCSON", engine: "2.4L" } },
     { description: "Oil Filter", part_number: "0179939", alt_part_number: "CPH9688", qty: 1, unit_price: 3.24, line_total: 3.24, category: "oil_filter" },
     { description: "Oil Filter", part_number: "PH12447", alt_part_number: "1175404", qty: 1, unit_price: 7.39, line_total: 7.39, category: "oil_filter" },
   ] })!;
-  assert.equal(s.items[0].partNumber, "0179939");
-  assert.equal(s.items[0].altPartNumber, "CPH9688");
-  assert.equal(s.items[1].partNumber, "0179939");
-  assert.equal(s.items[1].altPartNumber, "CPH9688");
-  assert.equal(s.items[2].partNumber, "1175404");
-  assert.equal(s.items[2].altPartNumber, "PH12447");
+  assert.equal(s.items[0].partNumber, "CPH9688");
+  assert.equal(s.items[0].altPartNumber, undefined);
+  assert.equal(s.items[1].partNumber, "CPH9688");
+  assert.equal(s.items[2].partNumber, "PH12447");
+  assert.equal(s.items[2].altPartNumber, undefined);
 });
 
 test("NAPA: part number is kept as is, no alias added", () => {
