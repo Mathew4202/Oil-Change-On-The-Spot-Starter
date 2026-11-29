@@ -13,11 +13,13 @@ const month = (d: string) => new Date(`${d}T12:00:00Z`).toLocaleDateString("en-C
 const fmt = (p: string) => p.replace(/^\+1(\d{3})(\d{3})(\d{4})$/, "($1) $2-$3");
 type Req = { id: string; customer_name: string; phone: string; car: string; visits: number; swaps: number; monthly: number; created_at: string };
 type P = { id: string; name: string | null; phone: string; car: string | null; status: string; visits_per_year: number; swaps_per_year: number; per_visit: number; monthly: number; hst_rate: number;
-  offered_at: string | null; starts_on: string | null; ends_on: string | null; bill_day: number | null; used: number; owing: { id: string; period: string; total: number; sent_at: string | null }[] };
+  offered_at: string | null; starts_on: string | null; ends_on: string | null; bill_day: number | null; used: number;
+  filters: { cabin: { last: string | null; next: string | null }; engine: { last: string | null; next: string | null } }; owing: { id: string; period: string; total: number; sent_at: string | null }[] };
 
 export default function PlansScreen() {
   const [d, setD] = useState<{ requests: Req[]; plans: P[] } | null>(null); const [msg, setMsg] = useState(""); const [busy, setBusy] = useState(false);
   const [form, setForm] = useState<Record<string, string> | null>(null);
+  const [dates, setDates] = useState<Record<string, string>>({});   // start date picked on each plan card
   const load = () => fetch("/api/owner/plans", { cache: "no-store" }).then((r) => r.json()).then(setD).catch(() => setMsg("Couldn't load. Check your connection."));
   useEffect(() => { load(); }, []);
   async function post(body: object, done: string) {
@@ -28,6 +30,7 @@ export default function PlansScreen() {
     const smsOff = j.sms && !j.sms.sent;
     setMsg(smsOff ? `${done} (the text didn't go out: ${j.sms.status === "not_set_up" ? "texting isn't set up yet" : j.sms.status})` : done); load();
   }
+  const today = new Date().toISOString().slice(0, 10);
   const offered = d?.plans.filter((p) => p.status === "offered") ?? [], active = d?.plans.filter((p) => p.status === "active") ?? [];
   const field = "h-11 rounded-xl border px-3 text-base w-full bg-white";
   return (
@@ -92,7 +95,8 @@ export default function PlansScreen() {
                 <p className="text-sm" style={{ color: MUTED }}>{money(p.monthly)}/month + HST · terms sent {p.offered_at ? nice(p.offered_at) : ""}</p>
                 <div className="flex flex-wrap gap-2">
                   <button disabled={busy} onClick={() => post({ action: "terms", planId: p.id }, "Terms texted again.")} className="h-10 px-3 rounded-lg border font-bold text-sm" style={{ borderColor: LINE }}>Text terms again</button>
-                  <button disabled={busy} onClick={() => post({ action: "start", planId: p.id }, "Plan started. First pay link sent.")} className="h-10 px-3 rounded-lg border font-bold text-sm" style={{ borderColor: LINE }}>They agreed another way: start it</button>
+                  <input type="date" value={dates[p.id] ?? ""} onChange={(e) => setDates({ ...dates, [p.id]: e.target.value })} aria-label="Start date" className="h-10 px-2 rounded-lg border text-sm bg-white" style={{ borderColor: LINE }} />
+                  <button disabled={busy} onClick={() => post({ action: "start", planId: p.id, startOn: dates[p.id] || undefined }, dates[p.id] ? `Plan started, first payment on ${nice(dates[p.id])}.` : "Plan started. First pay link sent.")} className="h-10 px-3 rounded-lg border font-bold text-sm" style={{ borderColor: LINE }}>They agreed another way: start it</button>
                   <button disabled={busy} onClick={() => post({ action: "end", planId: p.id, cancelled: true }, "Offer cancelled.")} className="h-10 px-3 rounded-lg font-bold text-sm underline" style={{ color: MUTED }}>Cancel offer</button>
                 </div>
               </div>
@@ -109,6 +113,18 @@ export default function PlansScreen() {
                 <div className="flex justify-between gap-2"><p className="font-bold text-[17px]">{p.name || fmt(p.phone)}</p><span className="text-sm font-bold">{money(p.monthly)}/mo</span></div>
                 <p className="text-[15px]">{p.car} · <strong>{p.used} of {p.visits_per_year}</strong> oil changes used{p.swaps_per_year ? ` · ${p.swaps_per_year} swaps` : ""}</p>
                 <p className="text-sm" style={{ color: MUTED }}>{p.starts_on ? `${nice(p.starts_on)} to ${nice(p.ends_on!)}` : ""} · billed on the {p.bill_day}{p.bill_day === 1 ? "st" : p.bill_day === 2 ? "nd" : p.bill_day === 3 ? "rd" : "th"}</p>
+                {p.starts_on && p.starts_on > today && <p className="text-sm font-semibold text-[#8a5a00]">Starts {nice(p.starts_on)}. Nothing is charged until then.</p>}
+                <div className="rounded-xl p-3 text-sm flex flex-col gap-1" style={{ background: "#eef1f6" }}>
+                  <p className="font-bold">Filters</p>
+                  {[["Cabin air filter", p.filters.cabin], ["Engine air filter", p.filters.engine]].map(([label, f]) => {
+                    const due = (f as P["filters"]["cabin"]).next;
+                    return <p key={label as string} className={due && due <= today ? "font-bold text-[#b42318]" : ""}>{label as string}: {due ? `${due <= today ? "due now" : `due ${nice(due)}`}` : "set a start date first"}{(f as P["filters"]["cabin"]).last ? ` · last done ${nice((f as P["filters"]["cabin"]).last!)}` : " · none booked yet"}</p>;
+                  })}
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <input type="date" value={dates[p.id] ?? ""} onChange={(e) => setDates({ ...dates, [p.id]: e.target.value })} aria-label="New start date" className="h-10 px-2 rounded-lg border text-sm bg-white" style={{ borderColor: LINE }} />
+                  <button disabled={busy || !dates[p.id]} onClick={() => { if (confirm("Move the start date? Any unpaid payment link for this plan stops working, and they'll get a text with the new date.")) post({ action: "setStart", planId: p.id, startOn: dates[p.id] }, `Start moved to ${nice(dates[p.id])}. They've been texted.`); }} className="h-10 px-3 rounded-lg border font-bold text-sm disabled:opacity-50" style={{ borderColor: LINE }}>Change start date</button>
+                </div>
                 {p.owing.map((b) => (
                   <div key={b.id} className="rounded-xl p-3 flex flex-col gap-2" style={{ background: "#fff6dd" }}>
                     <p className="font-semibold text-[#8a5a00]">{month(b.period)} payment owing: {money(b.total)}{b.sent_at ? "" : " (link not sent yet)"}</p>

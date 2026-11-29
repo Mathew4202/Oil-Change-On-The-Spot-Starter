@@ -26,3 +26,11 @@ test("one a month, and only the year's visits", () => {
   assert.equal(oilLeft({ visits: 6, usedTotal: 6, usedThisMonth: 0 }), false);
   assert.deepEqual(planDates("2026-10-31"), { starts: "2026-10-31", ends: "2027-10-31", billDay: 28 });
 });
+
+import { filterDue, FILTER_EVERY_MONTHS } from "../plan-cover.ts";
+
+test("filter due: a year after the last cabin filter, or after the plan starts if none yet", () => {
+  assert.deepEqual(filterDue("2026-03-10", "2026-01-05", FILTER_EVERY_MONTHS.cabin), { last: "2026-03-10", next: "2027-03-10" });
+  assert.deepEqual(filterDue(null, "2027-01-05", FILTER_EVERY_MONTHS.engine), { last: null, next: "2029-01-05" });
+  assert.deepEqual(filterDue(null, null, FILTER_EVERY_MONTHS.cabin), { last: null, next: null });
+});

@@ -1,11 +1,11 @@
 // Maintenance plan members: offer (terms by text) → I AGREE → active, monthly pay link, visits covered when booking.
 import crypto from "crypto";
-import { sbGet, sbInsert, sbPatch, sbPatchRows, sbRpc, enc } from "@/lib/os/db";
+import { sbGet, sbInsert, sbPatch, sbPatchRows, sbDelete, sbRpc, enc } from "@/lib/os/db";
 import { sendSms, template, fill } from "@/lib/os/sms";
 import { siteUrl } from "@/lib/os/customer-texts";
 import { pushToOwners } from "@/lib/os/push";
 import { halifaxDate } from "@/lib/os/slots";
-import { planDates, monthStart, oilLeft } from "@/lib/os/plan-cover";
+import { planDates, monthStart, oilLeft, filterDue, FILTER_EVERY_MONTHS } from "@/lib/os/plan-cover";
 
 const r2 = (n: number) => Math.round(n * 100) / 100;
 const e164 = (p: string) => { const d = p.replace(/\D/g, ""); return d.length === 10 ? `+1${d}` : `+${d}`; };
@@ -21,6 +21,7 @@ async function alertOwners(title: string, body: string, tag: string) {
   try { await sbInsert("notifications", { kind: "plan", title, body }); } catch { /* best effort */ }
   await Promise.race([pushToOwners({ title, body, url: "/owner/plans", tag }).catch(() => null), new Promise((r) => setTimeout(r, 4000))]);
 }
+const dayText = (iso: string) => new Date(`${iso}T12:00:00Z`).toLocaleDateString("en-CA", { month: "long", day: "numeric", year: "numeric", timeZone: "UTC" });
 const first = (p: { name: string | null }) => (p.name || "").trim().split(/\s+/)[0] || "there";
 
 /** Send the plan terms by text. From a website request, or set up by hand. */
@@ -66,9 +67,9 @@ export async function agreeByText(phone: string, text: string) {
   return activatePlan(p, "text");
 }
 
-export async function activatePlan(p: Plan, how: "text" | string) {
+export async function activatePlan(p: Plan, how: "text" | string, startOn?: string) {
   const today = halifaxDate(new Date());
-  const d = planDates(today);
+  const d = planDates(startOn && startOn > today ? startOn : today);
   let customerId = p.customer_id;
   if (!customerId) {
     const [c] = await sbGet<{ id: string }>(`customers?select=id&phone=eq.${enc(p.phone)}`);
@@ -83,6 +84,12 @@ export async function activatePlan(p: Plan, how: "text" | string) {
     bill_day: d.billDay, customer_id: customerId, notes: [p.notes, how === "text" ? "Agreed by text (I AGREE)" : `Started by ${how}`].filter(Boolean).join(" · ") });
   if (!up) return { ok: true as const, already: true };
   if (p.request_id) await sbPatch("plan_requests", `id=eq.${p.request_id}`, { status: "signed" });
+  if (d.starts > today) {   // starts later: no payment link until the start date
+    await sendSms(up.phone, `Thanks ${first(up)}, your maintenance plan starts ${dayText(d.starts)}. Your first payment link comes then. Book your visits anytime at ${siteUrl()}/booking\n- Mathew, Oil Change On The Spot`,
+      { kind: "plan_welcome", customerId }).catch(() => null);
+    await alertOwners(`${up.name || up.phone} agreed to a plan`, `${up.car || ""} · starts ${dayText(d.starts)}. No payment until then.`, `plan-${up.id}`);
+    return { ok: true as const, plan: up };
+  }
   const bill = await createBill(up, monthStart(today));
   const body = await template("plan_welcome");
   if (body && bill) await sendSms(up.phone, fill(body, { first_name: first(up), total: money(bill.total), pay_link: `${siteUrl()}/pay/${bill.token}`, book_link: `${siteUrl()}/booking` }),
@@ -104,6 +111,25 @@ export async function createBill(p: Plan, period: string): Promise<Bill | null> 
   return b ?? null;
 }
 
+/** Owner moves the start date of an active plan. Open (unpaid) bills go, so the old pay link stops working. */
+export async function setPlanStart(id: string, startOn: string) {
+  const today = halifaxDate(new Date());
+  if (startOn < today) return { ok: false as const, error: "Pick today or a later date" };
+  const [p] = await sbGet<Plan>(`plans?select=*&id=eq.${enc(id)}&status=eq.active`);
+  if (!p) return { ok: false as const, error: "Only an active plan can change its start date" };
+  const bills = await sbGet<Bill>(`plan_bills?select=*&plan_id=eq.${p.id}`).catch(() => []);
+  if (bills.some((b) => b.status === "paid")) return { ok: false as const, error: "A payment is already in, so the start date can't move. Make a new plan instead." };
+  for (const b of bills.filter((x) => x.status === "open")) {
+    await sbPatch("plan_extras", `bill_id=eq.${b.id}`, { bill_id: null }).catch(() => null);
+    await sbDelete("plan_bills", `id=eq.${b.id}`);
+  }
+  const d = planDates(startOn);
+  await sbPatch("plans", `id=eq.${p.id}`, { starts_on: d.starts, ends_on: d.ends, bill_day: d.billDay });
+  const body = `Hi ${first(p)}, your maintenance plan now starts ${dayText(d.starts)}. Ignore the earlier payment link. Your first payment link comes then.\n- Mathew, Oil Change On The Spot`;
+  const sms = await sendSms(p.phone, body, { kind: "plan_welcome", customerId: p.customer_id }).catch(() => null);
+  return { ok: true as const, starts: d.starts, sms };
+}
+
 /** Daily: send this month's pay link on each plan's bill day, and end plans that have run their 12 months. */
 export async function runPlanBilling(today = halifaxDate(new Date())) {
   const out = { billed: 0, ended: 0 };
@@ -114,6 +140,7 @@ export async function runPlanBilling(today = halifaxDate(new Date())) {
       await alertOwners(`${p.name || p.phone}'s plan finished its 12 months`, "Offer them another year.", `plan-end-${p.id}`);
       out.ended++; continue;
     }
+    if (p.starts_on && today < p.starts_on) continue;   // starts later: first payment link on or after the start date
     if (!p.bill_day || Number(today.slice(8, 10)) < p.bill_day) continue;
     const period = monthStart(today);
     const [had] = await sbGet<{ id: string }>(`plan_bills?select=id&plan_id=eq.${p.id}&period=eq.${period}`);
@@ -160,6 +187,7 @@ export async function planFor(customerId: string, vehicleId: string | null, atIs
   const plans = await sbGet<Plan>(`plans?select=*&customer_id=eq.${enc(customerId)}&status=eq.active`).catch(() => []);
   const p = plans.find((x) => !x.vehicle_id || x.vehicle_id === vehicleId);
   if (!p) return null;
+  if (p.starts_on && halifaxDate(new Date(atIso)) < p.starts_on) return null;   // not started yet: regular price
   if (!p.vehicle_id && vehicleId) await sbPatch("plans", `id=eq.${p.id}`, { vehicle_id: vehicleId });   // first visit ties the plan to that car
   const used = await sbGet<{ starts_at: string; services: { job?: string; addons?: string[] } | null }>(`bookings?select=starts_at,services&plan_id=eq.${p.id}&status=neq.cancelled`);
   const month = atIso.slice(0, 7);
@@ -176,10 +204,14 @@ export async function plansOverview() {
     sbGet<Plan>("plans?select=*&status=in.(offered,active)&order=created_at.desc").catch(() => []),
     sbGet<Bill>("plan_bills?select=*&status=eq.open&order=period").catch(() => []),
   ]);
-  const used = plans.length ? await sbGet<{ plan_id: string; services: { job?: string } | null }>(`bookings?select=plan_id,services&plan_id=in.(${plans.map((p) => p.id).join(",")})&status=neq.cancelled`).catch(() => []) : [];
+  const used = plans.length ? await sbGet<{ plan_id: string; starts_at: string; services: { job?: string; addons?: string[] } | null }>(`bookings?select=plan_id,starts_at,services&plan_id=in.(${plans.map((p) => p.id).join(",")})&status=neq.cancelled`).catch(() => []) : [];
+  // the last time each filter was done on the plan's bookings (the newest one counts)
+  const lastFilter = (planId: string, kind: "cabin_filter" | "engine_filter") => used
+    .filter((u) => u.plan_id === planId && (u.services?.addons ?? []).includes(kind)).map((u) => halifaxDate(new Date(u.starts_at))).sort().pop() ?? null;
   return {
     requests,
     plans: plans.map((p) => ({ ...p, used: used.filter((u) => u.plan_id === p.id && (!u.services?.job || ["oil_change", "seasonal"].includes(u.services.job))).length,
+      filters: { cabin: filterDue(lastFilter(p.id, "cabin_filter"), p.starts_on, FILTER_EVERY_MONTHS.cabin), engine: filterDue(lastFilter(p.id, "engine_filter"), p.starts_on, FILTER_EVERY_MONTHS.engine) },
       owing: bills.filter((b) => b.plan_id === p.id).map((b) => ({ id: b.id, period: b.period, total: Number(b.total), token: b.token, sent_at: b.sent_at })) })),
   };
 }

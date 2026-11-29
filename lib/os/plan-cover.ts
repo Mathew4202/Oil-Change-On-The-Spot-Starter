@@ -26,10 +26,18 @@ export function oilLeft(p: { visits: number; usedTotal: number; usedThisMonth: n
   return p.usedTotal < p.visits && p.usedThisMonth < 1;
 }
 
-const addMonths = (iso: string, m: number) => { const [y, mo, d] = iso.split("-").map(Number); return new Date(Date.UTC(y, mo - 1 + m, d)).toISOString().slice(0, 10); };
+export const addMonths = (iso: string, m: number) => { const [y, mo, d] = iso.split("-").map(Number); return new Date(Date.UTC(y, mo - 1 + m, d)).toISOString().slice(0, 10); };
 /** Plan year from the day they agree: 12 monthly bills, billed on the same day each month (capped at the 28th). */
 export function planDates(today: string) {
   const day = Math.min(28, Number(today.slice(8, 10)));
   return { starts: today, ends: addMonths(today, 12), billDay: day };
 }
 export const monthStart = (iso: string) => `${iso.slice(0, 7)}-01`;
+
+/** How often each air filter is due on a plan car (months). Cabin every year, engine air every two. */
+export const FILTER_EVERY_MONTHS = { cabin: 12, engine: 24 } as const;
+/** Next time a filter is due: a year (or two) after the last one on the car, or after the plan starts if none yet. null if neither is known. */
+export function filterDue(lastDone: string | null, startsOn: string | null, months: number): { last: string | null; next: string | null } {
+  const base = lastDone ?? startsOn;
+  return { last: lastDone, next: base ? addMonths(base, months) : null };
+}
