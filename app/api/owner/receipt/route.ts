@@ -32,6 +32,17 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ scan: read.scan, photoPath: stored });
   }
   if (body.action === "save") {
+    // PartSource: if only the 7-digit PROD NO came through, use the PART NO we already have linked to it
+    if (body.scan && /part\s*source/i.test(String(body.scan.vendor || ""))) {
+      const { loadLinks, sameParts } = await import("@/lib/os/part-alias");
+      const links = await loadLinks();
+      body.scan.items = (body.scan.items || []).map((i: { partNumber?: string | null }) => {
+        const pn = String(i.partNumber || "");
+        if (!/^\d{5,}$/.test(pn)) return i;
+        const partNo = sameParts(pn, links).find((x) => /[A-Za-z]/.test(x));
+        return partNo ? { ...i, partNumber: partNo } : i;
+      });
+    }
     const scan = cleanScan(body.scan ? { ...body.scan, paid_with: body.scan.paidWith, invoice_no: body.scan.invoiceNo,
       items: (body.scan.items || []).map((i: Record<string, unknown>) => ({ description: i.description, part_number: i.partNumber, brand: i.brand, qty: i.qty,
         unit_price: i.unitPrice, line_total: i.lineTotal, category: i.category, litres_per_unit: i.litresPerUnit, oil_grade: i.oilGrade, units_per_pack: i.unitsPerPack,
