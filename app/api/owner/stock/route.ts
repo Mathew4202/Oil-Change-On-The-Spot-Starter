@@ -68,11 +68,12 @@ export async function GET() {
   // the add-ons they picked (cabin and air filters, wipers, battery, top-ups), for every kind of job
   const addons = sumNeeds(upcoming.map((b) => addonNeeds(b.services?.addons, b.vehicles?.vehicle_specs, b.cars)));
   // a filter linked as the same part (Parts Source vs NAPA) counts too
-  const { loadLinks, onHandAll, eitherOf, sameParts, loadStores, mergeSameParts } = await import("@/lib/os/part-alias");
+  const { loadLinks, onHandAll, eitherOf, sameParts, loadStores } = await import("@/lib/os/part-alias");
+  const normPartId = (x: string) => x.toUpperCase().replace(/[^A-Z0-9]/g, "");
   const { tagAll, tag, storeKey, storeName } = await import("@/lib/os/store-tag");
   const [links, stores] = await Promise.all([loadLinks(), loadStores()]);
-  // PART NO and PROD NO for one filter count as one line in stock (the main number)
-  const parts = mergeSameParts(rawParts, links).map((p) => ({ ...p, also: sameParts(p.part_number, links).filter((x) => x !== p.part_number) }));
+  // every number on the shelf keeps its own row (what the receipt saved), with the numbers it counts as the same part
+  const parts = rawParts.map((p) => ({ ...p, also: sameParts(p.part_number, links).filter((x) => normPartId(x) !== normPartId(p.part_number)) }));
   // a filter number off a spec we've never bought (and nothing linked to it has a store): those come from NAPA's lookup
   const either = (pn: string) => { const grp = sameParts(pn, links); const known = grp.some((p) => stores[storeKey(p)]); return grp.map((p, i) => tag(p, stores, !known && i === 0 ? "NAPA" : null)).join(" or "); };
   const have = (pn: string) => onHandAll(pn, links, parts);
