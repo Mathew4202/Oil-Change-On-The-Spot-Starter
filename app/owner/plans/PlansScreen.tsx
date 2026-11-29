@@ -12,9 +12,10 @@ const nice = (d: string) => new Date(`${d.slice(0, 10)}T12:00:00Z`).toLocaleDate
 const month = (d: string) => new Date(`${d}T12:00:00Z`).toLocaleDateString("en-CA", { month: "long", timeZone: "UTC" });
 const fmt = (p: string) => p.replace(/^\+1(\d{3})(\d{3})(\d{4})$/, "($1) $2-$3");
 type Req = { id: string; customer_name: string; phone: string; car: string; visits: number; swaps: number; monthly: number; created_at: string };
+type FilterDue = { last: string | null; oilsSince: number; every: number; due: boolean };
 type P = { id: string; name: string | null; phone: string; car: string | null; status: string; visits_per_year: number; swaps_per_year: number; per_visit: number; monthly: number; hst_rate: number;
   offered_at: string | null; starts_on: string | null; ends_on: string | null; bill_day: number | null; used: number;
-  filters: { cabin: { last: string | null; next: string | null }; engine: { last: string | null; next: string | null } }; owing: { id: string; period: string; total: number; sent_at: string | null }[] };
+  filters: { cabin: FilterDue; engine: FilterDue }; owing: { id: string; period: string; total: number; sent_at: string | null }[] };
 
 export default function PlansScreen() {
   const [d, setD] = useState<{ requests: Req[]; plans: P[] } | null>(null); const [msg, setMsg] = useState(""); const [busy, setBusy] = useState(false);
@@ -116,10 +117,9 @@ export default function PlansScreen() {
                 {p.starts_on && p.starts_on > today && <p className="text-sm font-semibold text-[#8a5a00]">Starts {nice(p.starts_on)}. Nothing is charged until then.</p>}
                 <div className="rounded-xl p-3 text-sm flex flex-col gap-1" style={{ background: "#eef1f6" }}>
                   <p className="font-bold">Filters</p>
-                  {[["Cabin air filter", p.filters.cabin], ["Engine air filter", p.filters.engine]].map(([label, f]) => {
-                    const due = (f as P["filters"]["cabin"]).next;
-                    return <p key={label as string} className={due && due <= today ? "font-bold text-[#b42318]" : ""}>{label as string}: {due ? `${due <= today ? "due now" : `due ${nice(due)}`}` : "set a start date first"}{(f as P["filters"]["cabin"]).last ? ` · last done ${nice((f as P["filters"]["cabin"]).last!)}` : " · none booked yet"}</p>;
-                  })}
+                  {([["Cabin air filter", p.filters.cabin], ["Engine air filter", p.filters.engine]] as [string, FilterDue][]).map(([label, f]) => (
+                    <p key={label} className={f.due ? "font-bold text-[#b42318]" : ""}>{label}: {f.due ? "due now" : `${f.oilsSince} of ${f.every} oil changes done`}{f.last ? ` · last done ${nice(f.last)}` : " · none booked yet"}</p>
+                  ))}
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
                   <input type="date" value={dates[p.id] ?? ""} onChange={(e) => setDates({ ...dates, [p.id]: e.target.value })} aria-label="New start date" className="h-10 px-2 rounded-lg border text-sm bg-white" style={{ borderColor: LINE }} />

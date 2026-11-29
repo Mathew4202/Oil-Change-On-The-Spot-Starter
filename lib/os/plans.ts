@@ -5,7 +5,7 @@ import { sendSms, template, fill } from "@/lib/os/sms";
 import { siteUrl } from "@/lib/os/customer-texts";
 import { pushToOwners } from "@/lib/os/push";
 import { halifaxDate } from "@/lib/os/slots";
-import { planDates, monthStart, oilLeft, filterDue, FILTER_EVERY_MONTHS } from "@/lib/os/plan-cover";
+import { planDates, monthStart, oilLeft, filterStatus, FILTER_EVERY_OIL_CHANGES } from "@/lib/os/plan-cover";
 
 const r2 = (n: number) => Math.round(n * 100) / 100;
 const e164 = (p: string) => { const d = p.replace(/\D/g, ""); return d.length === 10 ? `+1${d}` : `+${d}`; };
@@ -205,13 +205,15 @@ export async function plansOverview() {
     sbGet<Bill>("plan_bills?select=*&status=eq.open&order=period").catch(() => []),
   ]);
   const used = plans.length ? await sbGet<{ plan_id: string; starts_at: string; services: { job?: string; addons?: string[] } | null }>(`bookings?select=plan_id,starts_at,services&plan_id=in.(${plans.map((p) => p.id).join(",")})&status=neq.cancelled`).catch(() => []) : [];
-  // the last time each filter was done on the plan's bookings (the newest one counts)
+  // per plan: the car's oil change days, and the newest day each filter was done
+  const dayOf = (u: { starts_at: string }) => halifaxDate(new Date(u.starts_at));
+  const oilDays = (planId: string) => used.filter((u) => u.plan_id === planId && (!u.services?.job || ["oil_change", "seasonal"].includes(u.services.job))).map(dayOf).sort();
   const lastFilter = (planId: string, kind: "cabin_filter" | "engine_filter") => used
-    .filter((u) => u.plan_id === planId && (u.services?.addons ?? []).includes(kind)).map((u) => halifaxDate(new Date(u.starts_at))).sort().pop() ?? null;
+    .filter((u) => u.plan_id === planId && (u.services?.addons ?? []).includes(kind)).map(dayOf).sort().pop() ?? null;
   return {
     requests,
     plans: plans.map((p) => ({ ...p, used: used.filter((u) => u.plan_id === p.id && (!u.services?.job || ["oil_change", "seasonal"].includes(u.services.job))).length,
-      filters: { cabin: filterDue(lastFilter(p.id, "cabin_filter"), p.starts_on, FILTER_EVERY_MONTHS.cabin), engine: filterDue(lastFilter(p.id, "engine_filter"), p.starts_on, FILTER_EVERY_MONTHS.engine) },
+      filters: { cabin: filterStatus(oilDays(p.id), lastFilter(p.id, "cabin_filter"), FILTER_EVERY_OIL_CHANGES.cabin), engine: filterStatus(oilDays(p.id), lastFilter(p.id, "engine_filter"), FILTER_EVERY_OIL_CHANGES.engine) },
       owing: bills.filter((b) => b.plan_id === p.id).map((b) => ({ id: b.id, period: b.period, total: Number(b.total), token: b.token, sent_at: b.sent_at })) })),
   };
 }

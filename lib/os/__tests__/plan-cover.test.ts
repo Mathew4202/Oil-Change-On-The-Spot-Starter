@@ -27,10 +27,14 @@ test("one a month, and only the year's visits", () => {
   assert.deepEqual(planDates("2026-10-31"), { starts: "2026-10-31", ends: "2027-10-31", billDay: 28 });
 });
 
-import { filterDue, FILTER_EVERY_MONTHS } from "../plan-cover.ts";
+import { filterStatus, FILTER_EVERY_OIL_CHANGES } from "../plan-cover.ts";
 
-test("filter due: a year after the last cabin filter, or after the plan starts if none yet", () => {
-  assert.deepEqual(filterDue("2026-03-10", "2026-01-05", FILTER_EVERY_MONTHS.cabin), { last: "2026-03-10", next: "2027-03-10" });
-  assert.deepEqual(filterDue(null, "2027-01-05", FILTER_EVERY_MONTHS.engine), { last: null, next: "2029-01-05" });
-  assert.deepEqual(filterDue(null, null, FILTER_EVERY_MONTHS.cabin), { last: null, next: null });
+test("filter due by oil changes on the car: a 12-a-year car hits it sooner than a 4-a-year car", () => {
+  const twelveAYear = ["2027-01-05", "2027-02-02", "2027-03-02", "2027-04-06", "2027-05-04", "2027-06-01", "2027-07-06", "2027-08-03"];
+  const fourAYear = ["2027-01-05", "2027-04-06", "2027-07-06", "2027-10-05"];
+  assert.equal(filterStatus(twelveAYear, null, FILTER_EVERY_OIL_CHANGES.cabin).due, true);
+  assert.equal(filterStatus(fourAYear, null, FILTER_EVERY_OIL_CHANGES.cabin).due, true);
+  assert.equal(filterStatus(fourAYear.slice(0, 3), null, FILTER_EVERY_OIL_CHANGES.cabin).due, false);
+  assert.deepEqual(filterStatus(twelveAYear, "2027-03-02", FILTER_EVERY_OIL_CHANGES.cabin), { last: "2027-03-02", oilsSince: 5, every: 4, due: true });
+  assert.equal(filterStatus(twelveAYear, "2027-03-02", FILTER_EVERY_OIL_CHANGES.engine).due, false);
 });

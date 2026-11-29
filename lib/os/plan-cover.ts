@@ -34,10 +34,10 @@ export function planDates(today: string) {
 }
 export const monthStart = (iso: string) => `${iso.slice(0, 7)}-01`;
 
-/** How often each air filter is due on a plan car (months). Cabin every year, engine air every two. */
-export const FILTER_EVERY_MONTHS = { cabin: 12, engine: 24 } as const;
-/** Next time a filter is due: a year (or two) after the last one on the car, or after the plan starts if none yet. null if neither is known. */
-export function filterDue(lastDone: string | null, startsOn: string | null, months: number): { last: string | null; next: string | null } {
-  const base = lastDone ?? startsOn;
-  return { last: lastDone, next: base ? addMonths(base, months) : null };
+/** How often each air filter is due, counted in oil changes on the car (more driving, more oil changes). Cabin every 4, engine air every 8. */
+export const FILTER_EVERY_OIL_CHANGES = { cabin: 4, engine: 8 } as const;
+/** Oil changes since the filter was last done. `oilDates` are the car's oil change dates (ISO days). Due once it reaches `every`. */
+export function filterStatus(oilDates: string[], lastDone: string | null, every: number) {
+  const since = oilDates.filter((d) => !lastDone || d > lastDone).length;
+  return { last: lastDone, oilsSince: since, every, due: since >= every };
 }
