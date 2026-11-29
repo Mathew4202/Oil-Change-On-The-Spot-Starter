@@ -13,6 +13,17 @@ export async function sbGet<T = any>(path: string): Promise<T[]> {
   return res.json();
 }
 
+/** Every row, page by page. The database returns at most 1,000 rows per request, so a bigger limit alone silently drops the rest. `path` needs an order. */
+export async function sbGetAll<T = any>(path: string, page = 1000): Promise<T[]> {
+  const out: T[] = [];
+  for (let off = 0; off < 200000; off += page) {
+    const rows = await sbGet<T>(`${path}${path.includes("?") ? "&" : "?"}limit=${page}&offset=${off}`);
+    out.push(...rows);
+    if (rows.length < page) break;
+  }
+  return out;
+}
+
 export const enc = encodeURIComponent;
 
 export async function sbInsert<T = any>(table: string, row: object, opts: { upsertOn?: string } = {}): Promise<{ ok: boolean; status: number; data?: T; error?: any }> {

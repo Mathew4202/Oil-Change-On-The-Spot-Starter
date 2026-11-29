@@ -1,13 +1,13 @@
 // GET → shelf + what the next 7 days need. POST {partId, delta | setTo} → manual count fix. POST {action:"add", ...} → add stock by hand.
 import { NextRequest, NextResponse } from "next/server";
 import { currentOwner } from "@/lib/os/auth";
-import { sbGet, sbInsert, sbPatch, enc } from "@/lib/os/db";
+import { sbGet, sbGetAll, sbInsert, sbPatch, enc } from "@/lib/os/db";
 import { halifaxDate, halifaxToDate } from "@/lib/os/slots";
 import { addonNeeds, sumNeeds, onShelf } from "@/lib/os/addon-needs";
 
 export const dynamic = "force-dynamic";
 type Part = { id: string; part_number: string; brand: string | null; description: string | null; category: string | null; on_hand: number; unit: string | null; oil_grade: string | null; reorder_at: number | null;
-  paid?: number | null; retail?: number | null; store?: string | null; fits?: string[] };
+  also?: string[]; paid?: number | null; retail?: number | null; store?: string | null; fits?: string[] };
 
 
 /** Bookings that start between two times (confirmed, requested, or in progress). */
@@ -20,7 +20,7 @@ export async function GET() {
   const today = halifaxDate(new Date());
   const from = new Date().toISOString(), to = new Date(halifaxToDate(today, 0).getTime() + 8 * 86400000).toISOString();
   const [rawParts, upcoming] = await Promise.all([
-    sbGet<Part>("parts?select=id,part_number,brand,description,category,on_hand,unit,oil_grade,reorder_at&order=category,part_number"),
+    sbGetAll<Part>("parts?select=id,part_number,brand,description,category,on_hand,unit,oil_grade,reorder_at&order=category,part_number,id"),
     sbGet<{ cars: number; starts_at: string; quote_breakdown: { lines?: { label: string }[] } | null; services: { job?: string; own?: string | null; addons?: string[] } | null; vehicles: { year?: number | null; make?: string | null; model?: string | null; engine?: string | null; vehicle_specs: { oil_grade: string; capacity_l: number; oil_filter_part: string | null;
       cabin_filter_part?: string | null; air_filter_part?: string | null; wiper_driver?: string | null; wiper_passenger?: string | null } | null } | null }>(
       `${bookingsQuery(from, to)}`),
@@ -72,7 +72,7 @@ export async function GET() {
   const { tagAll, tag, storeKey, storeName } = await import("@/lib/os/store-tag");
   const [links, stores] = await Promise.all([loadLinks(), loadStores()]);
   // PART NO and PROD NO for one filter count as one line in stock (the main number)
-  const parts = mergeSameParts(rawParts, links);
+  const parts = mergeSameParts(rawParts, links).map((p) => ({ ...p, also: sameParts(p.part_number, links).filter((x) => x !== p.part_number) }));
   // a filter number off a spec we've never bought (and nothing linked to it has a store): those come from NAPA's lookup
   const either = (pn: string) => { const grp = sameParts(pn, links); const known = grp.some((p) => stores[storeKey(p)]); return grp.map((p, i) => tag(p, stores, !known && i === 0 ? "NAPA" : null)).join(" or "); };
   const have = (pn: string) => onHandAll(pn, links, parts);
@@ -84,7 +84,7 @@ export async function GET() {
     ...addons.filter((x) => !x.key.endsWith(":?")).map((x) => ({ kind: x.kind, label: x.part ? tagAll(x.label.replace(x.part, eitherOf(x.part, links)), stores) : x.label, need: x.qty, have: onShelf(x, parts, (pn) => sameParts(pn, links)) ?? 0, unit: x.unit ?? "" })),
   ].map((x) => ({ ...x, buy: Math.max(0, Math.round((x.need - x.have) * 10) / 10) })).sort((a, b) => b.buy - a.buy);
   // what we last paid and the store's retail price (add-on parts are charged at retail with tax + labour)
-  const quotes = await sbGet<{ part_id: string; our_cost: number | null; retail: number | null; supplier: string | null }>("part_quotes?select=part_id,our_cost,retail,supplier&order=checked_at.desc&limit=3000").catch(() => []);
+  const quotes = await sbGetAll<{ part_id: string; our_cost: number | null; retail: number | null; supplier: string | null }>("part_quotes?select=part_id,our_cost,retail,supplier&order=checked_at.desc,id").catch(() => []);
   for (const p of parts) {
     const qs = quotes.filter((q) => q.part_id === p.id);
     p.paid = qs.find((q) => q.our_cost != null)?.our_cost ?? null;
@@ -97,7 +97,7 @@ export async function GET() {
   // Restock for next month: what each part has used per month over the last 3 months (jobs take it off the shelf),
   // then what's short once the reorder level is kept. Oil is bought in boxes (4 x 5 L by default).
   const since = new Date(); since.setMonth(since.getMonth() - 3);
-  const uses = await sbGet<{ part_id: string; qty: number; at: string }>(`stock_moves?select=part_id,qty,at&reason=eq.job&qty=lt.0&at=gte.${since.toISOString()}&limit=20000`).catch(() => []);
+  const uses = await sbGetAll<{ part_id: string; qty: number; at: string }>(`stock_moves?select=part_id,qty,at&reason=eq.job&qty=lt.0&at=gte.${since.toISOString()}&order=at,id`).catch(() => []);
   const boxRule = await sbGet<{ value: number }>("pricing_rules?select=value&key=eq.oil_box_litres").catch(() => []);
   const boxL = Number(boxRule[0]?.value) || 20;
   const monthsSeen = new Set(uses.map((u) => u.at.slice(0, 7))).size;

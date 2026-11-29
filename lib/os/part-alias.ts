@@ -1,13 +1,13 @@
 // Same filter, different number: a Parts Source "Verified" filter linked as the same as NAPA 27356 stays its own
 // part in Stock, but anything looking for 27356 also counts it, and the Bring list says "27356 or <other #>",
 // so whoever packs the van grabs either one.
-import { sbGet, sbInsert, sbPatch, enc } from "@/lib/os/db";
+import { sbGet, sbGetAll, sbInsert, sbPatch, enc } from "@/lib/os/db";
 import { normPart, allocateFrom } from "@/lib/os/addon-needs";
 
 type Link = { alias: string; part_number: string };
 
 export async function loadLinks(): Promise<Link[]> {
-  return sbGet<Link>("part_aliases?select=alias,part_number&limit=2000").catch(() => []);
+  return sbGetAll<Link>("part_aliases?select=alias,part_number&order=alias").catch(() => []);
 }
 
 /** Every number that's the same part as pn, the main number first (the PART NO on PartSource, the one on the box). Just [pn] if nothing is linked. */

@@ -5,7 +5,7 @@ import OwnerNav from "../OwnerNav";
 import { useRole } from "../RoleContext";
 
 const NAVY = "#0d1b3e", GOLD = "#f2b01e", LINE = "#c8d0e0";
-type Part = { id: string; part_number: string; brand: string | null; description: string | null; category: string | null; on_hand: number; unit: string | null; oil_grade: string | null; reorder_at: number | null; paid?: number | null; retail?: number | null; store?: string | null; fits?: string[] };
+type Part = { id: string; part_number: string; also?: string[]; brand: string | null; description: string | null; category: string | null; on_hand: number; unit: string | null; oil_grade: string | null; reorder_at: number | null; paid?: number | null; retail?: number | null; store?: string | null; fits?: string[] };
 type Buy = { kind: string; label: string; need: number; have: number; buy: number; unit: string };
 type Restock = { part: string; name: string; category: string; buy: number; unit: string; perMonth: number; onHand: number; boxSize: number | null };
 const CAT: Record<string, string> = { oil: "Oil", oil_filter: "Oil filters", cabin_filter: "Cabin filters", engine_filter: "Engine air filters", wiper: "Wipers", battery: "Batteries", gloves: "Gloves (boxes)", shop_towels: "Shop towels", washer_fluid: "Washer fluid (litres)", coolant: "Coolant (litres)" };
@@ -70,7 +70,7 @@ export default function StockScreen() {
   const groups = useMemo(() => {
     // a car works too ("2020 escape"): every word has to match the part or a car it fits; a car search shows empty ones too
     const words = q.toLowerCase().split(/\s+/).filter(Boolean);
-    const hay = (p: Part) => `${p.part_number} ${p.brand} ${p.description} ${p.oil_grade} ${(p.fits ?? []).join(" | ")}`.toLowerCase();
+    const hay = (p: Part) => `${p.part_number} ${(p.also ?? []).join(" ")} ${p.brand} ${p.description} ${p.oil_grade} ${(p.fits ?? []).join(" | ")}`.toLowerCase();
     const carHit = (p: Part) => words.length > 0 && (p.fits ?? []).some((c) => words.every((w) => c.toLowerCase().includes(w) || (/^\d{4}$/.test(w) && yearIn(c, Number(w)))));
     const f = parts.filter((p) => (showEmpty || Number(p.on_hand) > 0 || carHit(p)) && (!q || words.every((w) => hay(p).includes(w)) || carHit(p)));
     const g: Record<string, Part[]> = {};
@@ -160,6 +160,7 @@ export default function StockScreen() {
                   <div className="min-w-0">
                     <p className="font-bold truncate">{p.unit === "L" ? (p.oil_grade ? `${p.oil_grade} oil` : p.category === "coolant" ? "Coolant" : "Washer fluid") : p.part_number}</p>
                     <p className="text-xs text-[#4a5878] truncate">{[p.store && !(p.brand || "").toLowerCase().includes(p.store.toLowerCase()) ? `from ${p.store}` : null, p.brand].filter(Boolean).join(" · ")}{low ? " · low" : ""}</p>
+                    {(p.also?.length ?? 0) > 0 && <p className="text-xs text-[#4a5878]">Also counts as {p.also!.join(", ")}</p>}
                     {(p.fits?.length ?? 0) > 0 && <p className="text-xs text-[#1e6b3a]">Fits {p.fits!.slice(0, 6).join(", ")}{p.fits!.length > 6 ? ` and ${p.fits!.length - 6} more` : ""}</p>}
                     <button onClick={() => setPaid(p)} className="text-xs font-semibold underline decoration-dotted text-left text-[#4a5878]">
                       {p.paid != null ? `paid $${Number(p.paid).toFixed(2)}${p.unit === "L" ? "/L" : " each"} with tax` : "paid: tap to add"}
