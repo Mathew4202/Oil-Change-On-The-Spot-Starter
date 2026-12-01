@@ -63,7 +63,8 @@ async function hole(today: string) {
   const [recentJobs, gasExps, monthExps, monthJobs] = await Promise.all([
     sbGet<JobRow>(`jobs?select=${JOB_COLS}&done_at=gte.${from90}`),
     sbGet<ExpRow>(`expenses?select=${EXP_COLS}&spent_at=gte.${from90}`),
-    sbGet<ExpRow>(`expenses?select=${EXP_COLS}&spent_at=gte.${month}-01&spent_at=lte.${today}`),
+    // the whole month, the same as the Profit card (not just up to today), so the two never disagree
+    sbGet<ExpRow>(`expenses?select=${EXP_COLS}&spent_at=gte.${month}-01&spent_at=lt.${nextMonthStart(month)}`),
     sbGet<JobRow>(`jobs?select=${JOB_COLS}&done_at=gte.${month}-01T00:00:00-04:00`),
   ]);
   // only finished jobs count (a booking can still cancel); cancellation fees and plan payments aren't jobs
