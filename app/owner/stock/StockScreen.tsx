@@ -12,6 +12,7 @@ const CAT: Record<string, string> = { oil: "Oil", oil_filter: "Oil filters", cab
 
 export default function StockScreen() {
   const { can } = useRole();
+  const [carsOpen, setCarsOpen] = useState<string | null>(null);
   const [parts, setParts] = useState<Part[]>([]); const [toBuy, setToBuy] = useState<Buy[]>([]); const [count, setCount] = useState(0); const [missing, setMissing] = useState<string[]>([]);
   const [q, setQ] = useState(""); const [showEmpty, setShowEmpty] = useState(false); const [loading, setLoading] = useState(true);
   const [restock, setRestock] = useState<Restock[]>([]); const [restockMonths, setRestockMonths] = useState(0);
@@ -165,6 +166,12 @@ export default function StockScreen() {
                     <button onClick={() => setPaid(p)} className="text-xs font-semibold underline decoration-dotted text-left text-[#4a5878]">
                       {p.paid != null ? `paid $${Number(p.paid).toFixed(2)}${p.unit === "L" ? "/L" : " each"} with tax` : "paid: tap to add"}
                     </button>
+                    {["oil_filter", "cabin_filter", "engine_filter"].includes(p.category ?? "") && (
+                      <button onClick={() => setCarsOpen(carsOpen === p.id ? null : p.id)} className="text-xs font-semibold underline decoration-dotted text-left text-[#4a5878]">
+                        {carsOpen === p.id ? "close cars" : "edit cars"}
+                      </button>
+                    )}
+                    {carsOpen === p.id && <FitCars part={p} onChanged={load} />}
                     {["cabin_filter", "engine_filter", "wiper", "battery"].includes(p.category ?? "") && (
                       <button onClick={() => setRetail(p)} className="text-xs font-semibold underline decoration-dotted text-left" style={{ color: p.retail != null ? NAVY : "#9b1c1c" }}>
                         {p.retail != null ? `retail $${Number(p.retail).toFixed(2)} before tax` : "no retail price: tap to add"}
@@ -241,4 +248,53 @@ function AddStock({ onAdded }: { onAdded: () => void }) {
 function yearIn(car: string, y: number) {
   const m = car.match(/^(\d{4})(?:-(\d{4}))?/);
   return !!m && y >= Number(m[1]) && y <= Number(m[2] ?? m[1]);
+}
+
+/** Which cars this filter goes on: the cars that take it now (remove), and a search to add more. Changes the car's spec row. */
+function FitCars({ part, onChanged }: { part: Part; onChanged: () => void }) {
+  const [now, setNow] = useState<{ id: string; label: string }[] | null>(null);
+  const [q, setQ] = useState(""); const [found, setFound] = useState<{ id: string; label: string; current: string | null }[]>([]);
+  const [busy, setBusy] = useState(""); const [err, setErr] = useState("");
+  const post = (body: object) => fetch("/api/owner/stock", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ partId: part.id, ...body }) }).then((r) => r.json());
+  const loadNow = () => post({ action: "cars" }).then((d) => { if (d.ok) setNow(d.cars); else setErr(d.error || "Couldn't load the cars"); });
+  useEffect(() => { loadNow(); }, [part.id]);   // eslint-disable-line react-hooks/exhaustive-deps
+  async function search() {
+    setErr(""); const d = await post({ action: "carFind", q });
+    if (d.ok) setFound(d.found); else setErr(d.error || "Couldn't search");
+  }
+  async function set(specId: string, on: boolean) {
+    setBusy(specId); setErr("");
+    const d = await post({ action: "carSet", specId, on });
+    setBusy("");
+    if (!d.ok) { setErr(d.error || "Couldn't save"); return; }
+    await loadNow(); await search(); onChanged();
+  }
+  return (
+    <div className="mt-2 flex flex-col gap-2 rounded-lg border p-2 bg-white" style={{ borderColor: LINE }}>
+      <p className="text-sm font-bold">Cars that take {part.part_number}</p>
+      {now == null && !err && <p className="text-xs text-[#4a5878]">Loading…</p>}
+      {now && now.length === 0 && <p className="text-xs text-[#4a5878]">No cars yet. Search below to add one.</p>}
+      {(now ?? []).map((c) => (
+        <div key={c.id} className="flex items-center justify-between gap-2 text-sm">
+          <span className="min-w-0 truncate">{c.label}</span>
+          <button disabled={busy === c.id} onClick={() => set(c.id, false)} className="h-9 px-3 rounded-lg border text-xs font-bold disabled:opacity-60" style={{ borderColor: LINE }}>Remove</button>
+        </div>
+      ))}
+      <div className="flex gap-2 pt-1 border-t" style={{ borderColor: "#eef1f6" }}>
+        <input value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") search(); }} placeholder="Add a car: 2020 escape" className="h-10 flex-1 rounded-lg border px-2 text-sm" style={{ borderColor: LINE }} />
+        <button onClick={search} className="h-10 px-3 rounded-lg border text-sm font-bold" style={{ borderColor: LINE }}>Find</button>
+      </div>
+      {found.map((c) => {
+        const has = (now ?? []).some((x) => x.id === c.id);
+        return (
+          <div key={c.id} className="flex items-center justify-between gap-2 text-sm">
+            <span className="min-w-0 truncate">{c.label}{c.current && !has ? <span className="text-xs text-[#4a5878]"> · takes {c.current}</span> : null}</span>
+            {has ? <span className="text-xs text-[#1e6b3a] font-bold">on</span>
+              : <button disabled={busy === c.id} onClick={() => set(c.id, true)} className="h-9 px-3 rounded-lg text-xs font-bold disabled:opacity-60" style={{ background: GOLD, color: NAVY }}>{c.current ? "Switch to this" : "Add"}</button>}
+          </div>
+        );
+      })}
+      {err && <p className="text-xs font-semibold text-[#9b1c1c]">{err}</p>}
+    </div>
+  );
 }
