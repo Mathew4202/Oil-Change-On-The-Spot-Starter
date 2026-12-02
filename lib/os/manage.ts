@@ -173,7 +173,7 @@ async function repriceMoved(ids: string[]) {
  * The difference shows as its own line ("Price changed by Mathew"), the profit moves by the same amount, and the job
  * sheet and receipt start from the new price.
  */
-export async function setPrice(id: string, subtotalIn: number, by: string, tell = false) {
+export async function setPrice(id: string, subtotalIn: number, by: string, tell = false, pickLabel?: string) {
   const subtotal = Math.round(Number(subtotalIn) * 100) / 100;
   if (!(subtotal >= 0 && subtotal < 20000)) return { ok: false as const, error: "Check the price" };
   const [b] = await sbGet<{ status: string; quote_breakdown: (Priced & { cost?: number | null; raised?: boolean; needsReview?: string[] }) | null }>(
@@ -189,7 +189,10 @@ export async function setPrice(id: string, subtotalIn: number, by: string, tell 
   const base = r2(lines.reduce((t, l) => t + Number(l.amount), 0));
   const diff = r2(subtotal - base);
   // the change goes on the service itself (the biggest charge: oil, tire change, rotation, diagnostic...), not on a separate line
-  const serviceIdx = lines.reduce((best, l, i) => (Number(l.amount) > 0 && !/^(Travel|Mobile service call)|discount/i.test(l.label) && (best < 0 || Number(l.amount) > Number(lines[best].amount)) ? i : best), -1);
+  // the owner can pick the line (oil, a filter, a tire change...); otherwise the biggest service takes it
+  const picked = pickLabel ? lines.findIndex((l) => l.label === pickLabel) : -1;
+  if (pickLabel && picked < 0) return { ok: false as const, error: "That line isn't on this job any more. Reload and try again." };
+  const serviceIdx = pickLabel ? picked : lines.reduce((best, l, i) => (Number(l.amount) > 0 && !/^(Travel|Mobile service call)|discount/i.test(l.label) && (best < 0 || Number(l.amount) > Number(lines[best].amount)) ? i : best), -1);
   let newLines: { label: string; amount: number }[];
   if (!lines.length) newLines = [{ label: "Service", amount: subtotal }];
   else if (serviceIdx < 0) return { ok: false as const, error: "No service line to change on this job" };

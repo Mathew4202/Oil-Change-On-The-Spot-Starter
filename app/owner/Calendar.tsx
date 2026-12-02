@@ -358,7 +358,7 @@ export default function Calendar({ owner, initialDate, bookFor }: { owner: strin
                       </div>
                       <div className="flex flex-wrap gap-2 items-start">
                         <button onClick={() => setEditing(j.id)} className="self-start mt-2 h-10 px-3 rounded-lg border border-[#c8d0e0] font-bold text-sm">Name, car, oil, notes</button>
-                        <EditPrice id={j.id} subtotal={Math.round(j.lines.reduce((t, l) => t + Number(l.amount), 0) * 100) / 100} onSaved={() => load(date)} />
+                        <EditPrice id={j.id} lines={j.lines} onSaved={() => load(date)} />
                         <FamilyPrice id={j.id} on={j.family} onSaved={() => load(date)} />
                         {(j.status === "confirmed" || j.status === "requested") && (
                           <button onClick={() => setChanging({ id: j.id, name: j.name.split(" ")[0] })} className="self-start mt-2 h-10 px-3 rounded-lg border border-[#c8d0e0] font-bold text-sm">Move or cancel</button>
@@ -495,29 +495,44 @@ function BlockTime({ date, onClose }: { date: string; onClose: (saved: boolean) 
   );
 }
 
-/** Change a job's price (before HST) when the quote wasn't right: the service line itself takes the new price, and the profit moves with it. */
-function EditPrice({ id, subtotal, onSaved }: { id: string; subtotal: number; onSaved: () => void }) {
-  const [open, setOpen] = useState(false); const [val, setVal] = useState(""); const [busy, setBusy] = useState(false); const [err, setErr] = useState("");
+/** Change one line's price on a job (before HST) when the quote wasn't right: pick the line (oil, a filter, a tire change...),
+ *  type its new price, and the profit moves with it. The other lines stay as they are. */
+function EditPrice({ id, lines, onSaved }: { id: string; lines: { label: string; amount: number }[]; onSaved: () => void }) {
+  const shown = lines.filter((l) => !/^Price (changed|set) by /.test(l.label));
+  const subtotal = Math.round(shown.reduce((t, l) => t + Number(l.amount), 0) * 100) / 100;
+  const defaultIdx = shown.reduce((best, l, i) => (Number(l.amount) > 0 && !/^(Travel|Mobile service call)|discount/i.test(l.label) && (best < 0 || Number(l.amount) > Number(shown[best].amount)) ? i : best), -1);
+  const [open, setOpen] = useState(false); const [pick, setPick] = useState(-1); const [val, setVal] = useState(""); const [busy, setBusy] = useState(false); const [err, setErr] = useState("");
   const [tell, setTell] = useState(true); const [note, setNote] = useState("");
   if (!open) return (
     <div className="self-start mt-2 flex flex-col gap-1">
-      <button onClick={() => { setVal(subtotal ? subtotal.toFixed(2) : ""); setNote(""); setOpen(true); }} className="self-start h-10 px-3 rounded-lg border border-[#c8d0e0] font-bold text-sm">Edit price</button>
+      <button onClick={() => { const i = defaultIdx; setPick(i); setVal(i >= 0 ? Number(shown[i].amount).toFixed(2) : ""); setNote(""); setErr(""); setOpen(true); }} disabled={!shown.length} className="self-start h-10 px-3 rounded-lg border border-[#c8d0e0] font-bold text-sm disabled:opacity-50">Edit price</button>
       {note && <p className="text-sm font-semibold text-[#1d6b3a]" role="status">{note}</p>}
     </div>
   );
   const n = Number(val.replace(/[^\d.]/g, ""));
+  const cur = pick >= 0 ? Number(shown[pick].amount) : 0;
+  const newSubtotal = Math.round((subtotal - cur + (Number.isFinite(n) ? n : 0)) * 100) / 100;
   return (
     <div className="mt-2 w-full flex flex-col gap-2 rounded-lg border border-[#c8d0e0] p-2">
-      <label className="text-sm font-semibold flex flex-col gap-1">Price before HST
-        <input value={val} onChange={(e) => setVal(e.target.value)} inputMode="decimal" autoFocus className="h-11 rounded-lg border border-[#c8d0e0] px-2 text-base" /></label>
-      {val && Number.isFinite(n) && <p className="text-sm text-[#4a5878]">${(n * 1.14).toFixed(2)} with HST{subtotal ? ` (was $${(subtotal * 1.14).toFixed(2)})` : ""}</p>}
+      <p className="text-sm font-bold">Which charge is wrong?</p>
+      <div className="flex flex-col gap-1">
+        {shown.map((l, i) => (
+          <button key={i} type="button" onClick={() => { setPick(i); setVal(Number(l.amount).toFixed(2)); }}
+            className={`flex justify-between gap-3 text-left h-11 px-3 rounded-lg border text-sm ${pick === i ? "border-[#0d1b3e] font-bold" : "border-[#c8d0e0]"}`}>
+            <span>{l.label}</span><span>${Number(l.amount).toFixed(2)}</span>
+          </button>
+        ))}
+      </div>
+      {pick >= 0 && <label className="text-sm font-semibold flex flex-col gap-1">New price for "{shown[pick].label}" before HST
+        <input value={val} onChange={(e) => setVal(e.target.value)} inputMode="decimal" autoFocus className="h-11 rounded-lg border border-[#c8d0e0] px-2 text-base" /></label>}
+      {pick >= 0 && val && Number.isFinite(n) && <p className="text-sm text-[#4a5878]">Job total: ${(newSubtotal * 1.14).toFixed(2)} with HST (was ${(subtotal * 1.14).toFixed(2)})</p>}
       <label className="flex items-center gap-2 text-sm font-semibold"><input type="checkbox" checked={tell} onChange={(e) => setTell(e.target.checked)} className="w-5 h-5" /> Text them the new price</label>
       {err && <p className="text-sm font-semibold text-[#9b1c1c]">{err}</p>}
       <div className="flex gap-2">
         <button onClick={() => setOpen(false)} className="h-10 px-3 rounded-lg border border-[#c8d0e0] font-bold text-sm">Cancel</button>
-        <button disabled={busy || !val || !Number.isFinite(n)} onClick={async () => {
+        <button disabled={busy || pick < 0 || !val || !Number.isFinite(n) || n < 0} onClick={async () => {
           setBusy(true); setErr("");
-          const r = await fetch("/api/owner/manage", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ bookingId: id, action: "price", price: n, tell }) });
+          const r = await fetch("/api/owner/manage", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ bookingId: id, action: "price", price: newSubtotal, line: shown[pick].label, tell }) });
           const j = await r.json().catch(() => ({})); setBusy(false);
           if (!r.ok || !j.ok) { setErr(j.error || "Couldn't save"); return; }
           setNote(!tell ? "Price saved." : j.told?.sent ? "Price saved and texted to them." : j.told ? `Price saved. Not texted (${j.told.status === "no_phone" ? "no mobile on file, or a fleet" : j.told.status === "opted_out" ? "they opted out of texts" : "the text didn't send"}).` : "Price saved (same total, no text).");
