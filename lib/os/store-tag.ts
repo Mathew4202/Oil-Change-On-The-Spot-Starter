@@ -16,17 +16,25 @@ export function storeName(supplier?: string | null, brand?: string | null): stri
   return null;
 }
 
+/** A store from the number's shape, for a number we have no receipt or brand for: PartSource's own part numbers are a
+ *  letter pair and digits (CPH9688, CCH10246, PRS99527, PH12447) and its PROD NOs are 7 digits starting 0 or 1 (1175353).
+ *  Anything else says nothing here. */
+export function storeFromNumber(pn: string): string | null {
+  const n = norm(pn);
+  if (/^[CP][A-Z]{1,3}\d{4,6}$/.test(n) || /^[01]\d{6}$/.test(n)) return "PartSource";
+  return null;
+}
+
 /** "PartSource 9256" / "NAPA 27356". A number we've never bought: NAPA for oil filters off a spec (that's where those
  *  numbers come from), nothing for anything else. */
 export function tag(pn: string, stores: Record<string, string> | null | undefined, fallback: string | null = null): string {
-  const s = stores?.[norm(pn)] ?? fallback;
+  const s = stores?.[norm(pn)] ?? storeFromNumber(pn) ?? fallback;
   return s ? `${s} ${pn}` : pn;
 }
 
 /** Same as tag, for every part number inside a label ("Cabin filter 24081 or 9256" → "Cabin filter NAPA 24081 or PartSource 9256"). */
 export function tagAll(label: string, stores: Record<string, string> | null | undefined): string {
-  if (!stores) return label;
-  return label.replace(/\b([A-Z]{0,4}-?\d[\w-]{2,})\b/g, (m) => (stores[norm(m)] && !label.includes(`${stores[norm(m)]} ${m}`) ? `${stores[norm(m)]} ${m}` : m));
+  return label.replace(/\b([A-Z]{0,4}-?\d[\w-]{2,})\b/g, (m) => { const st = stores?.[norm(m)] ?? storeFromNumber(m); return st && !label.includes(`${st} ${m}`) ? `${st} ${m}` : m; });
 }
 
 export const storeKey = norm;
