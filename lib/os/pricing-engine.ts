@@ -318,3 +318,13 @@ export function quoteVisit(opts: { job: Exclude<JobType, "oil_change" | "seasona
   const partsTotal = r2(lines.filter((l) => !/^Travel|^Mobile service call|^Diagnostic|^Tire change|^Tire rotation/.test(l.label)).reduce((t, l) => t + l.amount, 0) - addonLabour);
   return { lines, subtotal, hst, total: r2(subtotal + hst), cost: partsTotal, profit: r2(fee + addonLabour), raised: false, needsReview };
 }
+
+/** Makes that take a European oil (our Westpier Euro oils). Shared by the quote, Stock and the Bring list. */
+export const EURO_MAKES = ["Volkswagen", "Audi", "Volvo", "Mercedes-Benz", "BMW", "Porsche", "MINI", "Land Rover", "Jaguar", "Alfa Romeo", "Maserati", "FIAT"];
+
+/** The oil a car actually needs, as Stock and the Bring list spell it: a European car gets its Euro oil
+ *  (a BMW's LL-04 is "Euro 5W-30", not the VW/MB "Euro 0W-30"); anything else keeps its grade. */
+export function oilKeyFor(make: string | null | undefined, grade: string, oilSpec?: string | null): string {
+  const euro = /^euro/i.test(grade) || (!!make && EURO_MAKES.some((m) => m.toLowerCase() === make.trim().toLowerCase()));
+  return euro ? euroOilKey(make ?? "", grade, oilSpec) : grade;
+}

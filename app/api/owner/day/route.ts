@@ -1,5 +1,6 @@
 // Everything the calendar needs for one day: jobs, totals, what to bring, time off.
 import { activeHolds, holdLink } from "@/lib/os/holds";
+import { oilKeyFor } from "@/lib/os/pricing-engine";
 import { addonNeeds, sumNeeds, onShelf, normPart, chargedAddons, ownParts, missingParts, ADDON_COST_DEFAULT } from "@/lib/os/addon-needs";
 import { dayRoute } from "@/lib/os/route";
 import { bookingPhotoLink } from "@/lib/os/vin-photo";
@@ -61,7 +62,7 @@ export async function GET(req: NextRequest) {
     if (["done", "no_show", "cancelled"].includes(r.status)) continue;   // finished: its oil and filter are already used (and off the shelf)
     const own = ownParts(r.services, r.quote_breakdown?.lines);
     if (!s || own === "both" || (r.services?.job && !["oil_change", "seasonal"].includes(r.services.job))) continue;
-    const g = s.oil_grade.toUpperCase().replace(/^(\d+|O)W/, (m) => m.replace("O", "0")).replace(/^EURO /, "Euro ");   // "Ow-20" and "0W-20" are the same oil
+    const g = oilKeyFor(r.vehicles?.make, s.oil_grade.toUpperCase().replace(/^(\d+|O)W/, (m) => m.replace("O", "0")).replace(/^EURO /, "Euro "), s.oil_spec);   // "Ow-20" and "0W-20" are the same oil
     if (own !== "oil") oil[g] = Math.round(((oil[g] || 0) + Number(s.capacity_l) * (r.cars || 1)) * 10) / 10;
     if (s.oil_filter_part && own !== "filter") filters[s.oil_filter_part] = (filters[s.oil_filter_part] || 0) + (r.cars || 1);
   }

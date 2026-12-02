@@ -4,6 +4,7 @@ import { currentOwner } from "@/lib/os/auth";
 import { sbGet, sbGetAll, sbInsert, sbPatch, enc } from "@/lib/os/db";
 import { halifaxDate, halifaxToDate } from "@/lib/os/slots";
 import { addonNeeds, sumNeeds, onShelf } from "@/lib/os/addon-needs";
+import { oilKeyFor } from "@/lib/os/pricing-engine";
 
 export const dynamic = "force-dynamic";
 type Part = { id: string; part_number: string; brand: string | null; description: string | null; category: string | null; on_hand: number; unit: string | null; oil_grade: string | null; reorder_at: number | null;
@@ -12,7 +13,7 @@ type Part = { id: string; part_number: string; brand: string | null; description
 
 /** Bookings that start between two times (confirmed, requested, or in progress). */
 function bookingsQuery(from: string, to: string) {
-  return "bookings?select=cars,starts_at,quote_breakdown,services,vehicles(year,make,model,engine,vehicle_specs(oil_grade,capacity_l,oil_filter_part,cabin_filter_part,air_filter_part,wiper_driver,wiper_passenger))&status=in.(confirmed,requested,in_progress)&starts_at=gte." + from + "&starts_at=lt." + to + "&order=starts_at";
+  return "bookings?select=cars,starts_at,quote_breakdown,services,vehicles(year,make,model,engine,vehicle_specs(oil_grade,oil_spec,capacity_l,oil_filter_part,cabin_filter_part,air_filter_part,wiper_driver,wiper_passenger))&status=in.(confirmed,requested,in_progress)&starts_at=gte." + from + "&starts_at=lt." + to + "&order=starts_at";
 }
 
 export async function GET() {
@@ -21,7 +22,7 @@ export async function GET() {
   const from = new Date().toISOString(), to = new Date(halifaxToDate(today, 0).getTime() + 8 * 86400000).toISOString();
   const [rawParts, upcoming] = await Promise.all([
     sbGetAll<Part>("parts?select=id,part_number,brand,description,category,on_hand,unit,oil_grade,reorder_at&order=category,part_number,id"),
-    sbGet<{ cars: number; starts_at: string; quote_breakdown: { lines?: { label: string }[] } | null; services: { job?: string; own?: string | null; addons?: string[] } | null; vehicles: { year?: number | null; make?: string | null; model?: string | null; engine?: string | null; vehicle_specs: { oil_grade: string; capacity_l: number; oil_filter_part: string | null;
+    sbGet<{ cars: number; starts_at: string; quote_breakdown: { lines?: { label: string }[] } | null; services: { job?: string; own?: string | null; addons?: string[] } | null; vehicles: { year?: number | null; make?: string | null; model?: string | null; engine?: string | null; vehicle_specs: { oil_grade: string; oil_spec?: string | null; capacity_l: number; oil_filter_part: string | null;
       cabin_filter_part?: string | null; air_filter_part?: string | null; wiper_driver?: string | null; wiper_passenger?: string | null } | null } | null }>(
       `${bookingsQuery(from, to)}`),
   ]);
@@ -32,7 +33,7 @@ export async function GET() {
     if (!s || !["oil_change", "seasonal"].includes(job) || own === "both") continue;
     const n = b.cars || 1;
     if (s.oil_filter_part && own !== "filter") needFilters[s.oil_filter_part] = (needFilters[s.oil_filter_part] || 0) + n;
-    if (own !== "oil") { const g = s.oil_grade.replace(/^Euro /, "Euro "); needOil[g] = Math.round(((needOil[g] || 0) + Number(s.capacity_l) * n) * 10) / 10; }
+    if (own !== "oil") { const g = oilKeyFor(b.vehicles?.make, s.oil_grade, s.oil_spec); needOil[g] = Math.round(((needOil[g] || 0) + Number(s.capacity_l) * n) * 10) / 10; }
   }
   // Next calendar month: what's already booked (oil by grade, filters and add-ons by part number)
   const [ty, tm] = today.split("-").map(Number);
@@ -45,7 +46,7 @@ export async function GET() {
     if (s && ["oil_change", "seasonal"].includes(job) && own !== "both") {
       const n = b.cars || 1;
       if (s.oil_filter_part && own !== "filter") bookedPart[s.oil_filter_part] = (bookedPart[s.oil_filter_part] || 0) + n;
-      if (own !== "oil") { const g = s.oil_grade.replace(/^Euro /, ""); bookedOil[g] = (bookedOil[g] || 0) + Number(s.capacity_l) * n; }
+      if (own !== "oil") { const g = oilKeyFor(b.vehicles?.make, s.oil_grade, s.oil_spec); bookedOil[g] = (bookedOil[g] || 0) + Number(s.capacity_l) * n; }
     }
   }
   for (const x of sumNeeds(nextBookings.map((b) => addonNeeds(b.services?.addons, b.vehicles?.vehicle_specs, b.cars)))) {
@@ -77,7 +78,7 @@ export async function GET() {
   // a filter number off a spec we've never bought (and nothing linked to it has a store): those come from NAPA's lookup
   const either = (pn: string) => { const grp = sameParts(pn, links); const known = grp.some((p) => stores[storeKey(p)]); return grp.map((p, i) => tag(p, stores, !known && i === 0 ? "NAPA" : null)).join(" or "); };
   const have = (pn: string) => onHandAll(pn, links, parts);
-  const haveOil = (g: string) => parts.filter((p) => p.unit === "L" && (p.oil_grade === g || p.oil_grade === g.replace(/^Euro /, ""))).reduce((t, p) => t + Number(p.on_hand), 0);
+  const haveOil = (g: string) => parts.filter((p) => p.unit === "L" && p.oil_grade === g).reduce((t, p) => t + Number(p.on_hand), 0);
   const toBuy = [
     ...Object.entries(needFilters).map(([pn, need]) => ({ kind: "filter", label: `Oil filter ${either(pn)}`, need, have: have(pn), unit: "" })),
     ...Object.entries(needOil).map(([g, need]) => ({ kind: "oil", label: `${g} oil`, need, have: Math.round(haveOil(g) * 10) / 10, unit: "L" })),
@@ -112,7 +113,7 @@ export async function GET() {
     // next month needs what's booked for it, or what we've been using, whichever is more
     const group = sameParts(p.part_number, links).map(normPart);
     const booked = p.category === "oil"
-      ? (bookedOil[(p.oil_grade ?? "").replace(/^Euro /, "")] ?? 0)
+      ? (bookedOil[p.oil_grade ?? ""] ?? 0)
       : Object.entries(bookedPart).filter(([pn]) => group.includes(normPart(pn))).reduce((t, [, q]) => t + q, 0);
     const need = Math.max(perMonth, booked);
     if (need <= 0) return [];

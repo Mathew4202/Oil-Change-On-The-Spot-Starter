@@ -4,7 +4,7 @@ import { halifaxToDate } from "@/lib/os/slots";
 import { normPart } from "@/lib/os/addon-needs";
 import { sameCar } from "@/lib/os/car-match";
 import { claimLookup, finishLookup, releaseLookup, forgetFailed, lookupKey } from "@/lib/os/ai-budget";
-import { euroOilKey, quoteOilChange, quoteVisit, DEFAULT_RULES, SEASONAL_DISCOUNT, type VehicleClass, type Addon, type Quote, type JobType } from "@/lib/os/pricing-engine";
+import { euroOilKey, EURO_MAKES, oilKeyFor, quoteOilChange, quoteVisit, DEFAULT_RULES, SEASONAL_DISCOUNT, type VehicleClass, type Addon, type Quote, type JobType } from "@/lib/os/pricing-engine";
 
 // Customer price for each add-on part or top-up (settings can override; part prices get replaced by the parts lookup later)
 const ADDON_DEFAULTS: Record<string, number> = { wipers: 22, cabin_filter: 22, engine_filter: 21, battery: 200, coolant: 25, washer_fluid: 10, tires: 0 };
@@ -42,7 +42,7 @@ const hasOil = (r: Spec) => !!r.oil_grade && Number(r.capacity_l) > 0;
 const DIESEL_WORDS = /diesel|cummins|duramax|power\s*stroke|powerstroke|ecodiesel|\btdi\b|bluetec|\bcrd\b/i;
 export const isDiesel = (s: { fuel?: string | null; engine?: string | null; oil_spec?: string | null } | null) =>
   !!s && (s.fuel === "diesel" || DIESEL_WORDS.test(s.engine || "") || /\bC[JK]-4\b|\bFA-4\b|dexos\s*D/i.test(s.oil_spec || ""));
-const EURO = ["Volkswagen", "Audi", "Volvo", "Mercedes-Benz", "BMW", "Porsche", "MINI", "Land Rover", "Jaguar", "Alfa Romeo", "Maserati", "FIAT"];
+const EURO = EURO_MAKES;
 
 export type QuoteRequest = {
   year: number; make: string; model: string; engine?: string | null; vehicleClass?: VehicleClass | null;
