@@ -26,8 +26,8 @@ function writeSaved(v: Saved | null) { try { if (v) localStorage.setItem(SAVE_KE
 
 const STEPS = ["Your car", "Services", "Date and time", "Your details", "Review", "Done"];
 const ADDON_NOTES: Record<string, string> = {
-  tires: "Tires already on rims", wipers: "$85 for both, installed", cabin_filter: "From $40 installed (the part for your car + $10)",
-  engine_filter: "From $40 installed (the part for your car + $10)", battery: "$20 install + battery", coolant: "Top-up with the right type",
+  tires: "Tires already on rims", wipers: "$85 for both, installed", cabin_filter: "The filter for your car, installed (the part + $10)",
+  engine_filter: "The filter for your car, installed (the part + $10)", battery: "$20 install + battery", coolant: "Top-up with the right type",
   washer_fluid: "Top-up", rotation: "Wheels moved front to back", oil_change: "Full synthetic, new filter, quick check-up",
 };
 const PARTS_ONLY = ["wipers", "cabin_filter", "engine_filter", "battery", "coolant", "washer_fluid"];
