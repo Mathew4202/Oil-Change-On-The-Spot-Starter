@@ -1,5 +1,5 @@
 // Which cars a filter goes on, edited from Stock. A filter lives on the car's spec row (oil, cabin or engine air filter column).
-import { sbGet, sbPatch, enc } from "@/lib/os/db";
+import { sbGet, sbPatch, sbPatchRows, enc } from "@/lib/os/db";
 import { loadLinks, sameParts } from "@/lib/os/part-alias";
 
 export type CarCol = "oil_filter_part" | "cabin_filter_part" | "air_filter_part";
@@ -47,4 +47,15 @@ export async function setCarPart(specId: string, col: CarCol, partNumber: string
   const value = on ? clean || partNumber.toUpperCase() : null;
   const ok = await sbPatch("vehicle_specs", `id=eq.${enc(specId)}`, { [col]: value });
   return ok ? { ok: true as const, value } : { ok: false as const, error: "Couldn't save the car" };
+}
+
+/** Put this filter on every spec row of the same make and model that takes the same filter now (e.g. all 2016-2021 Civic
+ *  rows on 27356). Only rows that have the same current number change. Returns how many rows changed. */
+export async function setModelCarPart(specId: string, col: CarCol, partNumber: string) {
+  const [s] = await sbGet<CarSpec>(`vehicle_specs?select=${COLS}&id=eq.${enc(specId)}`).catch(() => []);
+  if (!s || !s.make || !s.model || !s[col]) return { ok: false as const, error: "That car doesn't take a filter number yet" };
+  const clean = partNumber.toUpperCase().trim().replace(/^(PPF|NAPA|PFG)\s*/, "").replace(/\s+/g, "") || partNumber.toUpperCase();
+  const rows = await sbPatchRows<{ id: string }>("vehicle_specs",
+    `make=ilike.${enc(s.make)}&model=ilike.${enc(s.model)}&${col}=eq.${enc(s[col]!)}`, { [col]: clean });
+  return { ok: true as const, changed: rows.length, from: s[col], value: clean, label: carLabel(s) };
 }

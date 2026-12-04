@@ -189,14 +189,15 @@ export async function POST(req: NextRequest) {
     const r = await sbInsert("part_quotes", { part_id: String(body.partId), supplier: last?.supplier ?? "other", our_cost: last?.our_cost ?? null, retail: v });
     return NextResponse.json(r.ok ? { ok: true, retail: v } : { ok: false, error: "Couldn't save it" }, { status: r.ok ? 200 : 400 });
   }
-  if (body.action === "cars" || body.action === "carFind" || body.action === "carSet") {   // which cars a filter goes on
-    const { carColFor, carsUsing, findCars, setCarPart } = await import("@/lib/os/part-cars");
+  if (body.action === "cars" || body.action === "carFind" || body.action === "carSet" || body.action === "carSetModel") {   // which cars a filter goes on
+    const { carColFor, carsUsing, findCars, setCarPart, setModelCarPart } = await import("@/lib/os/part-cars");
     const [p] = await sbGet<{ id: string; part_number: string; category: string | null }>(`parts?select=id,part_number,category&id=eq.${enc(String(body.partId || ""))}`).catch(() => []);
     if (!p) return NextResponse.json({ ok: false, error: "Part not found" }, { status: 404 });
     const col = carColFor(p.category);
     if (!col) return NextResponse.json({ ok: false, error: "Only oil, cabin and engine air filters go on cars" }, { status: 400 });
     if (body.action === "cars") return NextResponse.json({ ok: true, cars: await carsUsing(p.part_number, col) });
     if (body.action === "carFind") return NextResponse.json({ ok: true, found: await findCars(String(body.q || "").slice(0, 80), col) });
+    if (body.action === "carSetModel") { const r = await setModelCarPart(String(body.specId || ""), col, p.part_number); return NextResponse.json(r, { status: r.ok ? 200 : 400 }); }
     const r = await setCarPart(String(body.specId || ""), col, p.part_number, body.on !== false);
     return NextResponse.json(r, { status: r.ok ? 200 : 400 });
   }

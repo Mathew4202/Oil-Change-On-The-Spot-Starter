@@ -262,6 +262,15 @@ function FitCars({ part, onChanged }: { part: Part; onChanged: () => void }) {
     setErr(""); const d = await post({ action: "carFind", q });
     if (d.ok) setFound(d.found); else setErr(d.error || "Couldn't search");
   }
+  async function switchModel(c: { id: string; label: string; current: string | null }) {
+    if (!window.confirm(`Put ${part.part_number} on every ${c.label.replace(/\s*\(.*$/, "")} that takes ${c.current}? Only those rows change.`)) return;
+    setBusy(c.id); setErr("");
+    const d = await post({ action: "carSetModel", specId: c.id });
+    setBusy("");
+    if (!d.ok) { setErr(d.error || "Couldn't switch them"); return; }
+    setErr(`Switched ${d.changed} car${d.changed === 1 ? "" : "s"} from ${d.from} to ${d.value}.`);
+    await loadNow(); await search(); onChanged();
+  }
   async function set(specId: string, on: boolean) {
     setBusy(specId); setErr("");
     const d = await post({ action: "carSet", specId, on });
@@ -290,7 +299,10 @@ function FitCars({ part, onChanged }: { part: Part; onChanged: () => void }) {
           <div key={c.id} className="flex items-center justify-between gap-2 text-sm">
             <span className="min-w-0 truncate">{c.label}{c.current && !has ? <span className="text-xs text-[#4a5878]"> · takes {c.current}</span> : null}</span>
             {has ? <span className="text-xs text-[#1e6b3a] font-bold">on</span>
-              : <button disabled={busy === c.id} onClick={() => set(c.id, true)} className="h-9 px-3 rounded-lg text-xs font-bold disabled:opacity-60" style={{ background: GOLD, color: NAVY }}>{c.current ? "Switch to this" : "Add"}</button>}
+              : <div className="flex flex-col items-end gap-1 shrink-0">
+                  <button disabled={busy === c.id} onClick={() => set(c.id, true)} className="h-9 px-3 rounded-lg text-xs font-bold disabled:opacity-60" style={{ background: GOLD, color: NAVY }}>{c.current ? "Switch this car" : "Add"}</button>
+                  {c.current && <button disabled={busy === c.id} onClick={() => switchModel(c)} className="h-9 px-3 rounded-lg border text-xs font-bold disabled:opacity-60" style={{ borderColor: LINE }}>Switch all of this model</button>}
+                </div>}
           </div>
         );
       })}
