@@ -44,7 +44,8 @@ export async function findCars(q: string, col: CarCol) {
 export async function setCarPart(specId: string, col: CarCol, partNumber: string, on: boolean) {
   // the car columns keep the filter number without its store prefix (NAPA, PPF, PFG), like the spec backfill does
   const clean = partNumber.toUpperCase().trim().replace(/^(PPF|NAPA|PFG)\s*/, "").replace(/\s+/g, "");
-  const value = on ? clean || partNumber.toUpperCase() : null;
+  const { canonicalPart } = await import("@/lib/os/part-alias");
+  const value = on ? (await canonicalPart(clean || partNumber)) : null;
   const ok = await sbPatch("vehicle_specs", `id=eq.${enc(specId)}`, { [col]: value });
   return ok ? { ok: true as const, value } : { ok: false as const, error: "Couldn't save the car" };
 }
@@ -54,7 +55,8 @@ export async function setCarPart(specId: string, col: CarCol, partNumber: string
 export async function setModelCarPart(specId: string, col: CarCol, partNumber: string) {
   const [s] = await sbGet<CarSpec>(`vehicle_specs?select=${COLS}&id=eq.${enc(specId)}`).catch(() => []);
   if (!s || !s.make || !s.model || !s[col]) return { ok: false as const, error: "That car doesn't take a filter number yet" };
-  const clean = partNumber.toUpperCase().trim().replace(/^(PPF|NAPA|PFG)\s*/, "").replace(/\s+/g, "") || partNumber.toUpperCase();
+  const { canonicalPart } = await import("@/lib/os/part-alias");
+  const clean = (await canonicalPart(partNumber.toUpperCase().trim().replace(/^(PPF|NAPA|PFG)\s*/, "").replace(/\s+/g, "") || partNumber.toUpperCase())) ?? partNumber;
   const rows = await sbPatchRows<{ id: string }>("vehicle_specs",
     `make=ilike.${enc(s.make)}&model=ilike.${enc(s.model)}&${col}=eq.${enc(s[col]!)}`, { [col]: clean });
   return { ok: true as const, changed: rows.length, from: s[col], value: clean, label: carLabel(s) };

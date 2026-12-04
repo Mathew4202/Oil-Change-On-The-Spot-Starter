@@ -191,3 +191,14 @@ export async function loadFitRows() {
   return sbGet<import("@/lib/os/filter-guess").FitRow>(
     "vehicle_specs?select=year_from,year_to,make,model,engine,oil_filter_part,cabin_filter_part,air_filter_part&or=(oil_filter_part.not.is.null,cabin_filter_part.not.is.null,air_filter_part.not.is.null)&limit=10000").catch(() => []);
 }
+
+/** The number a car's spec should hold for a filter: the PART NO when the number we were given is a linked PROD NO
+ *  (0175580 -> CPH7317). Used on every write to a car's filter, so a finished job can't put the PROD NO back. */
+export async function canonicalPart(pn: string | null | undefined): Promise<string | null> {
+  const t = (pn ?? "").trim().toUpperCase();
+  if (!t) return null;
+  const key = (x: string) => x.replace(/[^A-Z0-9]/g, "");
+  const links = await loadLinks().catch(() => [] as Link[]);
+  const hit = links.find((l) => key(l.alias) === key(t));
+  return hit ? hit.part_number : t;
+}

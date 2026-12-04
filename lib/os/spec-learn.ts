@@ -15,7 +15,8 @@ export async function learnFromJob(v: { id: string; year: number | null; make: s
   const perCar = Math.round((used.litres / Math.max(1, used.cars)) * 10) / 10;
   if (!(perCar > 0 && perCar < 30)) return null;
   const grade = used.grade.trim().toUpperCase().replace(/^EURO /, "Euro ").replace(/^DIESEL /, "Diesel ");
-  const filter = used.filter?.trim() || null;
+  const { canonicalPart } = await import("@/lib/os/part-alias");
+  const filter = used.filter?.trim() ? await canonicalPart(used.filter) : null;
   const rows = sameCar(await sbGet<OurRow>(`vehicle_specs?select=id,year_from,make,model,engine,oil_grade,capacity_l,oil_filter_part,source,times_done&source=in.(sheet,job_history)&year_from=lte.${v.year}&year_to=gte.${v.year}&oil_grade=not.is.null`).catch(() => []), v.make, v.model);
   const mine = v.engine ? rows.find((r) => engineMatches(v.engine!, r.engine)) : rows.find((r) => !r.engine) ?? (rows.length === 1 ? rows[0] : undefined);
   const today = halifaxDate(new Date());
@@ -120,7 +121,8 @@ async function setCarOilOnly(vehicleId: string, o: { grade?: string | null; litr
   if (!v.year || !v.make || !v.model) return { ok: false as const, error: "Add the car's year, make and model first" };
   const grade = o.grade?.trim() ? cleanGrade(o.grade) : v.spec?.oil_grade ?? null;
   const litres = o.litres === undefined || o.litres === null || o.litres === "" ? (v.spec?.capacity_l != null ? Number(v.spec.capacity_l) : null) : Math.round(Number(o.litres) * 10) / 10;
-  const filter = o.filter === undefined ? v.spec?.oil_filter_part ?? null : cleanFilter(o.filter);
+  const { canonicalPart } = await import("@/lib/os/part-alias");
+  const filter = o.filter === undefined ? v.spec?.oil_filter_part ?? null : await canonicalPart(cleanFilter(o.filter));
   // only the add-on parts changed (cabin, air, wipers) and no oil on file yet: save just the parts on this car's spec
   const partsOnly = o.grade === undefined && o.litres === undefined && o.filter === undefined;
   if (!grade && partsOnly) {
