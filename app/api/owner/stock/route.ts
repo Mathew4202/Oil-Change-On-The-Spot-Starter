@@ -8,7 +8,7 @@ import { oilKeyFor } from "@/lib/os/pricing-engine";
 
 export const dynamic = "force-dynamic";
 type Part = { id: string; part_number: string; brand: string | null; description: string | null; category: string | null; on_hand: number; unit: string | null; oil_grade: string | null; reorder_at: number | null;
-  also?: string[]; paid?: number | null; retail?: number | null; store?: string | null; fits?: string[] };
+  also?: string[]; canon?: string; paid?: number | null; retail?: number | null; store?: string | null; fits?: string[] };
 
 
 /** Bookings that start between two times (confirmed, requested, or in progress). */
@@ -74,7 +74,13 @@ export async function GET() {
   const { tagAll, tag, storeKey, storeName } = await import("@/lib/os/store-tag");
   const [links, stores] = await Promise.all([loadLinks(), loadStores()]);
   // every number on the shelf keeps its own row (what the receipt saved), with the numbers it counts as the same part
-  const parts = rawParts.map((p) => ({ ...p, also: sameParts(p.part_number, links).filter((x) => normPartId(x) !== normPartId(p.part_number)) }));
+  // a linked PROD NO shows under its PART NO (0175580 -> CPH7317); the other numbers it counts as are listed under it
+  const parts = rawParts.map((p) => {
+    const g = sameParts(p.part_number, links);
+    const canon = g[0] && normPartId(g[0]) !== normPartId(p.part_number) ? g[0] : undefined;
+    const title = normPartId(canon ?? p.part_number);
+    return { ...p, canon, also: g.filter((x) => normPartId(x) !== title) };
+  });
   // a filter number off a spec we've never bought (and nothing linked to it has a store): those come from NAPA's lookup
   const either = (pn: string) => { const grp = sameParts(pn, links); const known = grp.some((p) => stores[storeKey(p)]); return grp.map((p, i) => tag(p, stores, !known && i === 0 ? "NAPA" : null)).join(" or "); };
   const have = (pn: string) => onHandAll(pn, links, parts);

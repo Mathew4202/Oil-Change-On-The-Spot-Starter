@@ -5,7 +5,7 @@ import OwnerNav from "../OwnerNav";
 import { useRole } from "../RoleContext";
 
 const NAVY = "#0d1b3e", GOLD = "#f2b01e", LINE = "#c8d0e0";
-type Part = { id: string; part_number: string; also?: string[]; brand: string | null; description: string | null; category: string | null; on_hand: number; unit: string | null; oil_grade: string | null; reorder_at: number | null; paid?: number | null; retail?: number | null; store?: string | null; fits?: string[] };
+type Part = { id: string; part_number: string; also?: string[]; canon?: string; brand: string | null; description: string | null; category: string | null; on_hand: number; unit: string | null; oil_grade: string | null; reorder_at: number | null; paid?: number | null; retail?: number | null; store?: string | null; fits?: string[] };
 type Buy = { kind: string; label: string; need: number; have: number; buy: number; unit: string };
 type Restock = { part: string; name: string; category: string; buy: number; unit: string; perMonth: number; onHand: number; boxSize: number | null };
 const CAT: Record<string, string> = { oil: "Oil", oil_filter: "Oil filters", cabin_filter: "Cabin filters", engine_filter: "Engine air filters", wiper: "Wipers", battery: "Batteries", gloves: "Gloves (boxes)", shop_towels: "Shop towels", washer_fluid: "Washer fluid (litres)", coolant: "Coolant (litres)" };
@@ -159,24 +159,26 @@ export default function StockScreen() {
               return (
                 <div key={p.id} className="flex items-center justify-between gap-2 py-2 px-1 border-t first:border-t-0" style={{ borderColor: "#eef1f6" }}>
                   <div className="min-w-0">
-                    <p className="font-bold truncate">{p.unit === "L" ? (p.oil_grade ? `${p.oil_grade} oil` : p.category === "coolant" ? "Coolant" : "Washer fluid") : p.part_number}</p>
+                    <p className="font-bold truncate">{p.unit === "L" ? (p.oil_grade ? `${p.oil_grade} oil` : p.category === "coolant" ? "Coolant" : "Washer fluid") : (p.canon ?? p.part_number)}</p>
                     <p className="text-xs text-[#4a5878] truncate">{[p.store && !(p.brand || "").toLowerCase().includes(p.store.toLowerCase()) ? `from ${p.store}` : null, p.brand].filter(Boolean).join(" · ")}{low ? " · low" : ""}</p>
                     {(p.also?.length ?? 0) > 0 && <p className="text-xs text-[#4a5878]">Also counts as {p.also!.join(", ")}</p>}
                     {(p.fits?.length ?? 0) > 0 && <p className="text-xs text-[#1e6b3a]">Fits {p.fits!.slice(0, 6).join(", ")}{p.fits!.length > 6 ? ` and ${p.fits!.length - 6} more` : ""}</p>}
-                    <button onClick={() => setPaid(p)} className="text-xs font-semibold underline decoration-dotted text-left text-[#4a5878]">
-                      {p.paid != null ? `paid $${Number(p.paid).toFixed(2)}${p.unit === "L" ? "/L" : " each"} with tax` : "paid: tap to add"}
-                    </button>
-                    {["oil_filter", "cabin_filter", "engine_filter"].includes(p.category ?? "") && (
-                      <button onClick={() => setCarsOpen(carsOpen === p.id ? null : p.id)} className="text-xs font-semibold underline decoration-dotted text-left text-[#4a5878]">
-                        {carsOpen === p.id ? "close cars" : "edit cars"}
+                    <div className="flex flex-wrap items-center gap-x-4 gap-y-1 pt-1 text-xs font-semibold">
+                      <button onClick={() => setPaid(p)} className="underline decoration-dotted text-[#4a5878]">
+                        {p.paid != null ? `paid $${Number(p.paid).toFixed(2)}${p.unit === "L" ? "/L" : " ea"}` : "add paid"}
                       </button>
-                    )}
+                      {["cabin_filter", "engine_filter", "wiper", "battery"].includes(p.category ?? "") && (
+                        <button onClick={() => setRetail(p)} className="underline decoration-dotted" style={{ color: p.retail != null ? NAVY : "#9b1c1c" }}>
+                          {p.retail != null ? `retail $${Number(p.retail).toFixed(2)}` : "add retail"}
+                        </button>
+                      )}
+                      {["oil_filter", "cabin_filter", "engine_filter"].includes(p.category ?? "") && (
+                        <button onClick={() => setCarsOpen(carsOpen === p.id ? null : p.id)} className="underline decoration-dotted text-[#4a5878]">
+                          {carsOpen === p.id ? "hide cars" : `cars${(p.fits?.length ?? 0) > 0 ? ` (${p.fits!.length})` : ""}`}
+                        </button>
+                      )}
+                    </div>
                     {carsOpen === p.id && <FitCars part={p} onChanged={load} />}
-                    {["cabin_filter", "engine_filter", "wiper", "battery"].includes(p.category ?? "") && (
-                      <button onClick={() => setRetail(p)} className="text-xs font-semibold underline decoration-dotted text-left" style={{ color: p.retail != null ? NAVY : "#9b1c1c" }}>
-                        {p.retail != null ? `retail $${Number(p.retail).toFixed(2)} before tax` : "no retail price: tap to add"}
-                      </button>
-                    )}
                   </div>
                   <div className="flex items-center gap-2">
                     <button onClick={() => adjust(p, -step)} aria-label={`One less ${p.part_number}`} className="w-10 h-10 rounded-lg border font-bold text-lg" style={{ borderColor: LINE }}>−</button>
