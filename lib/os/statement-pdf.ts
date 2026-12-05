@@ -53,8 +53,9 @@ export function parseStatement(rows: Row[], fullText: string): { account: string
     const c: Cols = { out: [], inn: [], bal: [], amt: [] };
     for (const it of r.items) {
       const s = it.str.toLowerCase();
-      if (/deducted|withdrawal|debits?\b|cheques|paid out|money out/.test(s)) c.out.push(it.x);
-      else if (/added|deposits?|credits?\b|paid in|money in/.test(s)) c.inn.push(it.x);
+      // BMO: "Amounts debited from your account" / "Amounts credited to your account" (debited and credited, not debit/credit)
+      if (/deducted|withdrawal|debits?\b|debited|cheques|paid out|money out/.test(s)) c.out.push(it.x);
+      else if (/added|deposits?|credits?\b|credited|paid in|money in/.test(s)) c.inn.push(it.x);
       else if (/balance/.test(s)) c.bal.push(it.x);
       else if (/amount/.test(s)) c.amt.push(it.x);
     }

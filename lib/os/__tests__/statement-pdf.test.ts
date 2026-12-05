@@ -28,3 +28,19 @@ test("credit card: two dates, CR is a payment, December on a January statement i
     { date: "2027-01-02", amount: 500, description: "PAYMENT THANK YOU" },
   ]);
 });
+
+test("BMO business chequing: the amount is the debit or credit column, never the balance", () => {
+  const rows = [
+    row(700, [[40, "Date"], [150, "Description"], [560, "Amounts"], [600, "debited"], [700, "Amounts"], [740, "credited"], [900, "Balance ($)"]]),
+    row(685, [[40, "Oct 31"], [150, "Opening balance"], [900, "2,037.83"]]),
+    row(670, [[40, "Nov 02"], [150, "INTERAC e-Transfer Sent"], [600, "397.93"], [900, "1,639.90"]]),
+    row(655, [[40, "Nov 02"], [150, "INTERAC e-Transfer Received"], [740, "125.40"], [900, "1,765.30"]]),
+    row(640, [[40, "Nov 02"], [150, "Debit Card Purchase, GOOGLE ADS"], [600, "663.81"], [900, "1,131.25"]]),
+  ];
+  const r = parseStatement(rows, "Business Banking statement For the period ending November 30, 2026 BMO Business Banking Essential Plan");
+  assert.deepEqual(r.lines.map((l) => [l.description, l.amount]), [
+    ["INTERAC e-Transfer Sent", -397.93],
+    ["INTERAC e-Transfer Received", 125.4],
+    ["Debit Card Purchase, GOOGLE ADS", -663.81],
+  ]);
+});
