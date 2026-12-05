@@ -79,6 +79,8 @@ type Opts = {
   family?: boolean;   // owners booked it at the family price: just the parts at our cost
   // fleets: book this exact vehicle (8 identical vans are 8 vehicles), billed on the fleet's invoice
   vehicleId?: string; fleetAccountId?: string;
+  // another car on a visit that looks the same (same year, make, model, different VIN): its own vehicle record, never the first one's odometer
+  newVehicle?: boolean;
 };
 
 /** One car, or several cars on the same visit (back to back, one travel fee, one text and one link). */
@@ -227,7 +229,7 @@ async function createOne(b: BookingInput, opts: Opts & {
   const decoded = vin ? await decodeVin(vin).catch(() => null) : null;
   const vinCar = decoded ? [decoded.year, decoded.make, decoded.model, decoded.engineL ? `${decoded.engineL}L` : null, /diesel/i.test(decoded.fuel || "") ? "diesel" : null].filter(Boolean).join(" ") : null;
   const sameCar = !decoded || ((!decoded.year || decoded.year === b.car.year) && (!decoded.make || decoded.make.toLowerCase() === b.car.make.toLowerCase()));
-  let [vehicle] = opts.vehicleId ? [{ id: opts.vehicleId, spec_id: null as string | null }] : await sbGet<{ id: string; spec_id: string | null }>(
+  let [vehicle] = opts.vehicleId ? [{ id: opts.vehicleId, spec_id: null as string | null }] : opts.newVehicle ? [] as { id: string; spec_id: string | null }[] : await sbGet<{ id: string; spec_id: string | null }>(
     `vehicles?select=id,spec_id&customer_id=eq.${customer.id}&year=eq.${b.car.year}&make=ilike.${enc(b.car.make)}&model=ilike.${enc(b.car.model)}`);
   if (!vehicle) {
     const v = await sbInsert<{ id: string; spec_id: string | null }>("vehicles", {

@@ -456,7 +456,7 @@ export async function addCarsToVisit(b: ManagedBooking, count: number, car: { ye
       firstName: c.first_name ?? "", lastName: c.last_name ?? "", phone: c.phone ?? "", email: "", address: b.address ?? "",
       car: v, job: (b.services?.job ?? "oil_change") as never, addons: (b.services?.addons ?? []) as never, own: null,
       start: next, cars: 1, payMode: "after", notes: "Added to a visit",
-    } as never, { source: "phone", bookedBy: by, anyTime: true, customerId: c.id, groupId, noTravel: true, silent: true });
+    } as never, { source: "phone", bookedBy: by, anyTime: true, customerId: c.id, groupId, noTravel: true, silent: true, newVehicle: true });
     if (!r.ok) {
       for (const id of made) await sbPatch("bookings", `id=eq.${id}`, { status: "cancelled", cancelled_at: new Date().toISOString(), cancel_reason: "system: the rest of the cars couldn't be added" });
       return { ok: false as const, error: r.status === 409 ? "That time overlaps another job. Pick another time." : r.error };
