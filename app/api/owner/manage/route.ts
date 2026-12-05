@@ -3,7 +3,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { familyPrice, setFamilyPrice } from "@/lib/os/family-price";
 import { currentOwner } from "@/lib/os/auth";
-import { bookingById, cancelBooking, moveBooking, setPrice, editBooking, bookingForEdit, addCarsToVisit } from "@/lib/os/manage";
+import { bookingById, cancelBooking, moveBooking, setPrice, editBooking, bookingForEdit, addCarsToVisit, removeCarFromVisit } from "@/lib/os/manage";
 
 export const dynamic = "force-dynamic";
 
@@ -28,6 +28,7 @@ export async function POST(req: NextRequest) {
     : action === "family" ? await setFamilyPrice(b.id, owner, on !== false, tell === true)
     : action === "price" ? await setPrice(b.id, Number(price), owner, tell === true, typeof line === "string" && line ? line.slice(0, 200) : undefined)
     : action === "edit" ? await editBooking(b.id, edit && typeof edit === "object" ? edit : {}, owner)
+    : action === "removeCar" ? await removeCarFromVisit(b, owner)
     : action === "addCars" ? await addCarsToVisit(b, Number(count), car && typeof car === "object" ? car : null, owner)
     : { ok: false, error: "Unknown action" };
   return NextResponse.json(r, { status: r.ok ? 200 : 400 });

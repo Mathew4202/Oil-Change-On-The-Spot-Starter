@@ -272,7 +272,13 @@ export default function Calendar({ owner, initialDate, bookFor }: { owner: strin
                 <p className="font-bold text-[17px]">{j.name}{j.car ? ` · ${j.car}` : ""}{j.cars > 1 ? ` (${j.cars} cars)` : ""}</p>
                 {many && (
                   <div className="text-[14px] rounded-lg bg-[#f4f6fa] px-3 py-2 flex flex-col gap-0.5">
-                    {members.map((m) => <p key={m.id}><span className="font-semibold">{m.car || "Car"}</span>: {m.oil ? `${m.oil.grade.replace(/^Euro /, "")}, ${m.oil.litres} L · filter ${m.oil.filter ? tag(m.oil.filter, day?.stores, "NAPA") : "find on site"}` : "oil not on file"}{m.status === "done" ? " · done" : ""}</p>)}
+                    {members.map((m) => <p key={m.id}><span className="font-semibold">{m.car || "Car"}</span>: {m.oil ? `${m.oil.grade.replace(/^Euro /, "")}, ${m.oil.litres} L · filter ${m.oil.filter ? tag(m.oil.filter, day?.stores, "NAPA") : "find on site"}` : "oil not on file"}{m.status === "done" ? " · done" : ""}{m.status !== "done" && <button type="button" onClick={async () => {
+                        if (!window.confirm(`Remove ${m.car || "this car"} from this visit? It gets cancelled. The other cars stay booked.`)) return;
+                        const r = await fetch("/api/owner/manage", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ bookingId: m.id, action: "removeCar" }) });
+                        const jj = await r.json().catch(() => ({}));
+                        if (!r.ok || !jj.ok) { window.alert(jj.error || "Couldn't remove that car"); return; }
+                        load(date);
+                      }} className="ml-2 text-xs font-bold underline text-[#9b1c1c]">Remove</button>}</p>)}
                   </div>
                 )}
                 {j.job && j.job !== "oil_change" && (

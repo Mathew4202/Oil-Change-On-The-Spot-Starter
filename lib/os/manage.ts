@@ -466,3 +466,12 @@ export async function addCarsToVisit(b: ManagedBooking, count: number, car: { ye
   }
   return { ok: true as const, added: made.length, end: next };
 }
+
+/** Remove one car from a visit with several cars: only that car is cancelled, the rest stay booked. */
+export async function removeCarFromVisit(b: ManagedBooking, by: string) {
+  const members = await groupMembers(b);
+  if (members.length < 2) return { ok: false as const, error: "That's the only car on this visit. Cancel the visit instead." };
+  const r = await cancelBooking(b, by, "car removed from the visit");
+  if (!r.ok) return { ok: false as const, error: (r as { error?: string }).error || "Couldn't remove that car" };
+  return { ok: true as const, left: members.length - 1 };
+}
