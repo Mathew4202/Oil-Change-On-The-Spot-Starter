@@ -450,7 +450,9 @@ export async function addCarsToVisit(b: ManagedBooking, count: number, car: { ye
   let groupId = me?.group_id ?? null;
   if (!groupId) { groupId = crypto.randomUUID(); await sbPatch("bookings", `id=eq.${enc(b.id)}`, { group_id: groupId }); }
   const made: string[] = [];
-  let next = new Date(last).toISOString();
+  // never before now: a visit whose first car is finished gets the next free quarter hour
+  const quarter = 15 * 60000;
+  let next = new Date(Math.ceil(Math.max(last, Date.now() + quarter) / quarter) * quarter).toISOString();
   for (let i = 0; i < count; i++) {
     const r = await createBooking({
       firstName: c.first_name ?? "", lastName: c.last_name ?? "", phone: c.phone ?? "", email: "", address: b.address ?? "",

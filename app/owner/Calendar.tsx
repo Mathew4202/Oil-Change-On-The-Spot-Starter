@@ -281,6 +281,7 @@ export default function Calendar({ owner, initialDate, bookFor }: { owner: strin
                       }} className="ml-2 text-xs font-bold underline text-[#9b1c1c]">Remove</button>}</p>)}
                   </div>
                 )}
+                {j.status === "done" && can.book && <AddCars id={j.id} onSaved={() => load(date)} />}
                 {j.job && j.job !== "oil_change" && (
                   <p className="text-[15px] font-semibold text-[#c98a00]">
                     {j.job === "diagnostic" ? "Diagnostic" : j.job === "tires" ? "Tire change (on rims)" : j.job === "seasonal" ? "Seasonal package: oil + tires" : `Parts visit: ${(j.addons ?? []).map((a) => ({ wipers: "wipers", cabin_filter: "cabin filter", engine_filter: "engine air filter", battery: "battery", coolant: "coolant", washer_fluid: "washer fluid" } as Record<string, string>)[a] ?? a).join(", ")}`}
