@@ -359,6 +359,7 @@ export default function Calendar({ owner, initialDate, bookFor }: { owner: strin
                       <div className="flex flex-wrap gap-2 items-start">
                         <button onClick={() => setEditing(j.id)} className="self-start mt-2 h-10 px-3 rounded-lg border border-[#c8d0e0] font-bold text-sm">Name, car, oil, notes</button>
                         <EditPrice id={j.id} lines={j.lines} onSaved={() => load(date)} />
+                        <AddCars id={j.id} onSaved={() => load(date)} />
                         <FamilyPrice id={j.id} on={j.family} onSaved={() => load(date)} />
                         {(j.status === "confirmed" || j.status === "requested") && (
                           <button onClick={() => setChanging({ id: j.id, name: j.name.split(" ")[0] })} className="self-start mt-2 h-10 px-3 rounded-lg border border-[#c8d0e0] font-bold text-sm">Move or cancel</button>
@@ -580,6 +581,55 @@ function FamilyPrice({ id, on, onSaved }: { id: string; on?: boolean; onSaved: (
         <button onClick={() => setP(null)} className="h-10 px-3 rounded-lg border border-[#c8d0e0] font-bold text-sm">Cancel</button>
         <button disabled={busy || p.missing.length > 0} onClick={async () => { if (await call({ action: "family", tell })) { setP(null); onSaved(); } }}
           className="h-10 px-4 rounded-lg font-extrabold text-sm disabled:opacity-60" style={{ background: "#f2b01e", color: "#0d1b3e" }}>{busy ? "Saving…" : "Use family price"}</button>
+      </div>
+    </div>
+  );
+}
+
+/** Add cars to a visit: more copies of the booked car, or another car. Each is its own booking, back to back, one travel fee. */
+function AddCars({ id, onSaved }: { id: string; onSaved: () => void }) {
+  const [open, setOpen] = useState(false); const [mode, setMode] = useState<"same" | "other">("same"); const [count, setCount] = useState(1);
+  const [car, setCar] = useState({ year: "", make: "", model: "", engine: "" }); const [busy, setBusy] = useState(false); const [err, setErr] = useState(""); const [note, setNote] = useState("");
+  if (!open) return (
+    <div className="self-start mt-2 flex flex-col gap-1">
+      <button onClick={() => { setOpen(true); setErr(""); setNote(""); }} className="self-start h-10 px-3 rounded-lg border border-[#c8d0e0] font-bold text-sm">Add cars to this visit</button>
+      {note && <p className="text-sm font-semibold text-[#1d6b3a]" role="status">{note}</p>}
+    </div>
+  );
+  return (
+    <div className="mt-2 w-full flex flex-col gap-2 rounded-lg border border-[#c8d0e0] p-2">
+      <p className="text-sm font-bold">Add cars to this visit</p>
+      <div className="flex gap-2">
+        {(["same", "other"] as const).map((m) => (
+          <button key={m} type="button" onClick={() => setMode(m)} className={`h-10 flex-1 rounded-lg border text-sm font-bold ${mode === m ? "border-[#0d1b3e]" : "border-[#c8d0e0]"}`}>{m === "same" ? "Same car" : "Another car"}</button>
+        ))}
+      </div>
+      {mode === "same" ? (
+        <div className="flex items-center gap-3 text-sm font-semibold">
+          <button type="button" onClick={() => setCount(Math.max(1, count - 1))} className="w-11 h-11 rounded-lg border border-[#c8d0e0] text-lg font-bold">−</button>
+          <span className="min-w-[7rem] text-center">{count} more {count === 1 ? "car" : "cars"}</span>
+          <button type="button" onClick={() => setCount(Math.min(5, count + 1))} className="w-11 h-11 rounded-lg border border-[#c8d0e0] text-lg font-bold">+</button>
+        </div>
+      ) : (
+        <div className="grid grid-cols-2 gap-2">
+          {(["year", "make", "model", "engine"] as const).map((k) => (
+            <input key={k} value={car[k]} onChange={(e) => setCar({ ...car, [k]: e.target.value })} placeholder={k === "engine" ? "Engine (optional)" : k[0].toUpperCase() + k.slice(1)}
+              inputMode={k === "year" ? "numeric" : "text"} className={`h-11 rounded-lg border border-[#c8d0e0] px-2 text-base ${k === "engine" || k === "model" ? "col-span-2" : ""}`} />
+          ))}
+        </div>
+      )}
+      <p className="text-xs text-[#4a5878]">Each car is its own booking, back to back after this visit, priced on its own. One travel fee for the visit. No text goes out.</p>
+      {err && <p className="text-sm font-semibold text-[#9b1c1c]">{err}</p>}
+      <div className="flex gap-2">
+        <button onClick={() => setOpen(false)} className="h-10 px-3 rounded-lg border border-[#c8d0e0] font-bold text-sm">Cancel</button>
+        <button disabled={busy || (mode === "other" && (!car.year || !car.make.trim() || !car.model.trim()))} onClick={async () => {
+          setBusy(true); setErr("");
+          const body = mode === "same" ? { bookingId: id, action: "addCars", count } : { bookingId: id, action: "addCars", count: 1, car: { year: Number(car.year), make: car.make.trim(), model: car.model.trim(), engine: car.engine.trim() || undefined } };
+          const r = await fetch("/api/owner/manage", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+          const j = await r.json().catch(() => ({})); setBusy(false);
+          if (!r.ok || !j.ok) { setErr(j.error || "Couldn't add the cars"); return; }
+          setNote(`Added ${j.added} ${j.added === 1 ? "car" : "cars"} to this visit.`); setOpen(false); onSaved();
+        }} className="h-10 px-4 rounded-lg font-extrabold text-sm disabled:opacity-60" style={{ background: "#f2b01e", color: "#0d1b3e" }}>{busy ? "Adding…" : "Add"}</button>
       </div>
     </div>
   );

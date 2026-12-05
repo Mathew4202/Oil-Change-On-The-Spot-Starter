@@ -434,3 +434,35 @@ export async function editBooking(id: string, e: BookingEdit, by: string) {
   }
   return { ok: true as const };
 }
+
+/** Add cars to a visit: `count` more copies of the booked car (car null), or one other car. Each is its own booking, back to
+ *  back after the visit, with the same customer, address and job, one travel fee for the visit. No text goes out. */
+export async function addCarsToVisit(b: ManagedBooking, count: number, car: { year: number; make: string; model: string; engine?: string } | null, by: string) {
+  const { createBooking } = await import("@/lib/os/booking");
+  if (!Number.isInteger(count) || count < 1 || count > 5) return { ok: false as const, error: "Add between 1 and 5 cars" };
+  const c = b.customers;
+  if (!c) return { ok: false as const, error: "This booking has no customer on it" };
+  const v = car ?? (b.vehicles?.year && b.vehicles.make && b.vehicles.model ? { year: b.vehicles.year, make: b.vehicles.make, model: b.vehicles.model } : null);
+  if (!v) return { ok: false as const, error: "Add the car's year, make and model" };
+  const [me] = await sbGet<{ group_id: string | null }>(`bookings?select=group_id&id=eq.${enc(b.id)}`).catch(() => []);
+  const members = await groupMembers(b);
+  const last = Math.max(...(members.length ? members : [b]).map((x) => new Date(x.ends_at).getTime()));
+  let groupId = me?.group_id ?? null;
+  if (!groupId) { groupId = crypto.randomUUID(); await sbPatch("bookings", `id=eq.${enc(b.id)}`, { group_id: groupId }); }
+  const made: string[] = [];
+  let next = new Date(last).toISOString();
+  for (let i = 0; i < count; i++) {
+    const r = await createBooking({
+      firstName: c.first_name ?? "", lastName: c.last_name ?? "", phone: c.phone ?? "", email: "", address: b.address ?? "",
+      car: v, job: (b.services?.job ?? "oil_change") as never, addons: (b.services?.addons ?? []) as never, own: null,
+      start: next, cars: 1, payMode: "after", notes: "Added to a visit",
+    } as never, { source: "phone", bookedBy: by, anyTime: true, customerId: c.id, groupId, noTravel: true, silent: true });
+    if (!r.ok) {
+      for (const id of made) await sbPatch("bookings", `id=eq.${id}`, { status: "cancelled", cancelled_at: new Date().toISOString(), cancel_reason: "system: the rest of the cars couldn't be added" });
+      return { ok: false as const, error: r.status === 409 ? "That time overlaps another job. Pick another time." : r.error };
+    }
+    made.push(r.bookingId);
+    next = r.end ?? next;
+  }
+  return { ok: true as const, added: made.length, end: next };
+}

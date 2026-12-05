@@ -3,7 +3,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { familyPrice, setFamilyPrice } from "@/lib/os/family-price";
 import { currentOwner } from "@/lib/os/auth";
-import { bookingById, cancelBooking, moveBooking, setPrice, editBooking, bookingForEdit } from "@/lib/os/manage";
+import { bookingById, cancelBooking, moveBooking, setPrice, editBooking, bookingForEdit, addCarsToVisit } from "@/lib/os/manage";
 
 export const dynamic = "force-dynamic";
 
@@ -18,7 +18,7 @@ export async function GET(req: NextRequest) {
 export async function POST(req: NextRequest) {
   const owner = currentOwner();
   if (!owner) return NextResponse.json({ error: "Please sign in" }, { status: 401 });
-  const { bookingId, action, start, reason, chargeFee, price, edit, tell, on, line } = await req.json().catch(() => ({}));
+  const { bookingId, action, start, reason, chargeFee, price, edit, tell, on, line, count, car } = await req.json().catch(() => ({}));
   if (!/^[0-9a-f-]{36}$/i.test(String(bookingId || ""))) return NextResponse.json({ error: "bad id" }, { status: 400 });
   const b = await bookingById(bookingId);
   if (!b) return NextResponse.json({ error: "Booking not found" }, { status: 404 });
@@ -28,6 +28,7 @@ export async function POST(req: NextRequest) {
     : action === "family" ? await setFamilyPrice(b.id, owner, on !== false, tell === true)
     : action === "price" ? await setPrice(b.id, Number(price), owner, tell === true, typeof line === "string" && line ? line.slice(0, 200) : undefined)
     : action === "edit" ? await editBooking(b.id, edit && typeof edit === "object" ? edit : {}, owner)
+    : action === "addCars" ? await addCarsToVisit(b, Number(count), car && typeof car === "object" ? car : null, owner)
     : { ok: false, error: "Unknown action" };
   return NextResponse.json(r, { status: r.ok ? 200 : 400 });
 }
