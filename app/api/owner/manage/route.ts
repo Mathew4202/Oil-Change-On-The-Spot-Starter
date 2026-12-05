@@ -29,7 +29,7 @@ export async function POST(req: NextRequest) {
     : action === "price" ? await setPrice(b.id, Number(price), owner, tell === true, typeof line === "string" && line ? line.slice(0, 200) : undefined)
     : action === "edit" ? await editBooking(b.id, edit && typeof edit === "object" ? edit : {}, owner)
     : action === "removeCar" ? await removeCarFromVisit(b, owner)
-    : action === "addCars" ? await addCarsToVisit(b, Number(count), car && typeof car === "object" ? car : null, owner)
+    : action === "addCars" ? await addCarsToVisit(b, Number(count), car && typeof car === "object" ? car : null, owner, typeof start === "string" && start ? start : null)
     : { ok: false, error: "Unknown action" };
   return NextResponse.json(r, { status: r.ok ? 200 : 400 });
 }

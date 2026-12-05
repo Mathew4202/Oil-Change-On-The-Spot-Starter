@@ -437,7 +437,7 @@ export async function editBooking(id: string, e: BookingEdit, by: string) {
 
 /** Add cars to a visit: `count` more copies of the booked car (car null), or one other car. Each is its own booking, back to
  *  back after the visit, with the same customer, address and job, one travel fee for the visit. No text goes out. */
-export async function addCarsToVisit(b: ManagedBooking, count: number, car: { year: number; make: string; model: string; engine?: string } | null, by: string) {
+export async function addCarsToVisit(b: ManagedBooking, count: number, car: { year: number; make: string; model: string; engine?: string } | null, by: string, startAt?: string | null) {
   const { createBooking } = await import("@/lib/os/booking");
   if (!Number.isInteger(count) || count < 1 || count > 5) return { ok: false as const, error: "Add between 1 and 5 cars" };
   const c = b.customers;
@@ -453,6 +453,8 @@ export async function addCarsToVisit(b: ManagedBooking, count: number, car: { ye
   // never before now: a visit whose first car is finished gets the next free quarter hour
   const quarter = 15 * 60000;
   let next = new Date(Math.ceil(Math.max(last, Date.now() + quarter) / quarter) * quarter).toISOString();
+  // the owner can pick the start; the database still refuses a time that overlaps another booking
+  if (startAt) { const t = new Date(startAt); if (isNaN(t.getTime())) return { ok: false as const, error: "That start time isn't valid" }; next = t.toISOString(); }
   for (let i = 0; i < count; i++) {
     const r = await createBooking({
       firstName: c.first_name ?? "", lastName: c.last_name ?? "", phone: c.phone ?? "", email: "", address: b.address ?? "",

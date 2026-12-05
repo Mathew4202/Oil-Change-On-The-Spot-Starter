@@ -596,10 +596,10 @@ function FamilyPrice({ id, on, onSaved }: { id: string; on?: boolean; onSaved: (
 /** Add cars to a visit: more copies of the booked car, or another car. Each is its own booking, back to back, one travel fee. */
 function AddCars({ id, onSaved }: { id: string; onSaved: () => void }) {
   const [open, setOpen] = useState(false); const [mode, setMode] = useState<"same" | "other">("same"); const [count, setCount] = useState(1);
-  const [car, setCar] = useState({ year: "", make: "", model: "", engine: "" }); const [busy, setBusy] = useState(false); const [err, setErr] = useState(""); const [note, setNote] = useState("");
+  const [car, setCar] = useState({ year: "", make: "", model: "", engine: "" }); const [busy, setBusy] = useState(false); const [err, setErr] = useState(""); const [note, setNote] = useState(""); const [when, setWhen] = useState("");
   if (!open) return (
     <div className="self-start mt-2 flex flex-col gap-1">
-      <button onClick={() => { setOpen(true); setErr(""); setNote(""); }} className="self-start h-10 px-3 rounded-lg border border-[#c8d0e0] font-bold text-sm">Add cars to this visit</button>
+      <button onClick={() => { setOpen(true); setErr(""); setNote(""); setWhen(""); }} className="self-start h-10 px-3 rounded-lg border border-[#c8d0e0] font-bold text-sm">Add cars to this visit</button>
       {note && <p className="text-sm font-semibold text-[#1d6b3a]" role="status">{note}</p>}
     </div>
   );
@@ -625,13 +625,18 @@ function AddCars({ id, onSaved }: { id: string; onSaved: () => void }) {
           ))}
         </div>
       )}
+      <label className="flex flex-col gap-1 text-sm font-semibold">Start time (optional)
+        <input type="datetime-local" value={when} onChange={(e) => setWhen(e.target.value)} className="h-11 rounded-lg border border-[#c8d0e0] px-2 text-base font-normal" />
+        <span className="text-xs font-normal text-[#4a5878]">Leave empty to use the next free time after this visit. A time that clashes with another booking is refused.</span>
+      </label>
       <p className="text-xs text-[#4a5878]">Each car is its own booking, back to back after this visit, priced on its own. One travel fee for the visit. No text goes out.</p>
       {err && <p className="text-sm font-semibold text-[#9b1c1c]">{err}</p>}
       <div className="flex gap-2">
         <button onClick={() => setOpen(false)} className="h-10 px-3 rounded-lg border border-[#c8d0e0] font-bold text-sm">Cancel</button>
         <button disabled={busy || (mode === "other" && (!car.year || !car.make.trim() || !car.model.trim()))} onClick={async () => {
           setBusy(true); setErr("");
-          const body = mode === "same" ? { bookingId: id, action: "addCars", count } : { bookingId: id, action: "addCars", count: 1, car: { year: Number(car.year), make: car.make.trim(), model: car.model.trim(), engine: car.engine.trim() || undefined } };
+          const start = when ? new Date(when).toISOString() : undefined;
+          const body = mode === "same" ? { bookingId: id, action: "addCars", count, start } : { bookingId: id, action: "addCars", count: 1, start, car: { year: Number(car.year), make: car.make.trim(), model: car.model.trim(), engine: car.engine.trim() || undefined } };
           const r = await fetch("/api/owner/manage", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
           const j = await r.json().catch(() => ({})); setBusy(false);
           if (!r.ok || !j.ok) { setErr(j.error || "Couldn't add the cars"); return; }
