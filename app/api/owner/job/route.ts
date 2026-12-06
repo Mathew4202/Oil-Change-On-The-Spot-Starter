@@ -3,7 +3,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { currentOwner } from "@/lib/os/auth";
 import { sbPatch, sbGet, sbInsert, sbDelete, enc } from "@/lib/os/db";
-import { jobContext, startJob, finishJob, recordPayment, sendReceipt, setCustomerNote, payVisit, reviewIfDue, editPayment, recostJob, fixCarFromVin } from "@/lib/os/jobs";
+import { jobContext, startJob, unstartJob, finishJob, recordPayment, sendReceipt, setCustomerNote, payVisit, reviewIfDue, editPayment, recostJob, fixCarFromVin } from "@/lib/os/jobs";
 const PayMethod = z.enum(["card_terminal", "cash", "etransfer", "card_online"]);
 import { payReady, claimByTxn } from "@/lib/os/payments";
 import { payLink, textCustomer } from "@/lib/os/customer-texts";
@@ -47,6 +47,7 @@ export async function POST(req: NextRequest) {
   if (!/^[0-9a-f-]{36}$/i.test(id)) return NextResponse.json({ error: "bad id" }, { status: 400 });
   try {
     if (body.action === "start") return NextResponse.json({ ok: await startJob(id) });
+    if (body.action === "unstart") return NextResponse.json({ ok: await unstartJob(id) });
     if (body.action === "draft") {   // the job form as it's being filled in: saved so any device picks it up
       const draft = body.draft && typeof body.draft === "object" ? body.draft : null;
       if (!draft || JSON.stringify(draft).length > 20000) return NextResponse.json({ error: "bad draft" }, { status: 400 });

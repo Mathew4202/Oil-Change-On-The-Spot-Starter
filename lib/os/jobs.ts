@@ -78,6 +78,12 @@ export async function startJob(bookingId: string) {
   return sbPatch("bookings", `id=in.(${ids.map(enc).join(",")})&status=in.(confirmed,requested)`, { status: "in_progress", started_at: new Date().toISOString() });
 }
 
+/** Undo a start that was tapped by mistake: the visit goes back to booked (so it can be moved). Only while nothing is finished. */
+export async function unstartJob(bookingId: string) {
+  const ids = [bookingId, ...(await visitGroup(bookingId).catch(() => [] as VisitCar[])).filter((c) => c.bookingId !== bookingId && c.status === "in_progress").map((c) => c.bookingId)];
+  return sbPatch("bookings", `id=in.(${ids.map(enc).join(",")})&status=eq.in_progress`, { status: "confirmed", started_at: null });
+}
+
 export type FinishInput = {
   bookingId: string;
   km?: number | null;

@@ -391,6 +391,14 @@ export default function Calendar({ owner, initialDate, bookFor }: { owner: strin
                   <div className="grid grid-cols-2 gap-2">
                     <button onClick={() => setJobOpen(j.id)} className="h-12 rounded-xl font-extrabold text-base" style={{ background: GOLD, color: NAVY }}>Finish job</button>
                     <button onClick={async () => {
+                      // started by mistake: back to booked, so it can be moved or cancelled
+                      if (!window.confirm("Undo start? This visit goes back to booked so you can move it.")) return;
+                      const r = await fetch("/api/owner/job", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "unstart", bookingId: j.id }) });
+                      const d = await r.json().catch(() => ({}));
+                      if (!r.ok || !d.ok) { window.alert("Couldn't undo the start. Try again."); return; }
+                      load(date);
+                    }} className="col-span-2 h-10 rounded-lg border border-[#c8d0e0] font-bold text-sm text-[#4a5878]">Undo start (booked by mistake)</button>
+                    <button onClick={async () => {
                       // started but couldn't be done (e.g. winter tires don't fit): cancel it, no charge, the customer is told
                       const why = window.prompt("Why couldn't you do it? The customer is told.", "Couldn't do the job");
                       if (!why || !why.trim()) return;
