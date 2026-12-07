@@ -91,7 +91,7 @@ export const cleanGrade = (g: string) => g.trim().toUpperCase().replace(/\s+/g, 
  * Owners type in the oil, litres and filter for a car (on a booking, before the job): saved as ours, like a finished job,
  * so the bring list, the cost estimate and the job sheet use it, and every car of the same year/make/model/engine knows it.
  */
-export async function setCarOil(vehicleId: string, o: { grade?: string | null; litres?: number | string | null; filter?: string | null;
+export async function setCarOil(vehicleId: string, o: { grade?: string | null; spec?: string | null; litres?: number | string | null; filter?: string | null;
   cabin?: string | null; air?: string | null; wiperDriver?: string | null; wiperPassenger?: string | null }) {
   const r = await setCarOilOnly(vehicleId, o);
   // the cabin and air filter fit every engine of that car: put them on all its specs, so the website price for
@@ -111,7 +111,7 @@ export async function setCarOil(vehicleId: string, o: { grade?: string | null; l
   return r;
 }
 
-async function setCarOilOnly(vehicleId: string, o: { grade?: string | null; litres?: number | string | null; filter?: string | null;
+async function setCarOilOnly(vehicleId: string, o: { grade?: string | null; spec?: string | null; litres?: number | string | null; filter?: string | null;
   cabin?: string | null; air?: string | null; wiperDriver?: string | null; wiperPassenger?: string | null }) {
   const [v] = await sbGet<{ id: string; year: number | null; make: string | null; model: string | null; engine: string | null;
     spec: { id: string; source: string | null; oil_grade: string | null; capacity_l: number | null; oil_filter_part: string | null; oil_spec: string | null; fuel: string | null;
@@ -124,7 +124,9 @@ async function setCarOilOnly(vehicleId: string, o: { grade?: string | null; litr
   const { canonicalPart } = await import("@/lib/os/part-alias");
   const filter = o.filter === undefined ? v.spec?.oil_filter_part ?? null : await canonicalPart(cleanFilter(o.filter));
   // only the add-on parts changed (cabin, air, wipers) and no oil on file yet: save just the parts on this car's spec
-  const partsOnly = o.grade === undefined && o.litres === undefined && o.filter === undefined;
+  // "must meet" (the approval the oil has to meet, e.g. VW 502 00): only changed when the owner sends it
+  const specOut = o.spec === undefined ? undefined : o.spec?.trim() ? o.spec.trim().slice(0, 60) : null;
+  const partsOnly = o.grade === undefined && o.litres === undefined && o.filter === undefined && o.spec === undefined;
   if (!grade && partsOnly) {
     const w = (x: string | null | undefined) => (x ? x.replace(/[^0-9]/g, "").slice(0, 2) || null : null);
     const parts: Record<string, string | null> = {};
@@ -147,7 +149,7 @@ async function setCarOilOnly(vehicleId: string, o: { grade?: string | null; litr
   // cabin, air and wipers: what they typed, or what the car already had (so moving to our own spec keeps them)
   const wiper = (x: string | null | undefined) => (x ? x.replace(/[^0-9]/g, "").slice(0, 2) || null : null);
   const keepOr = <T,>(given: string | null | undefined, clean: (x: string | null | undefined) => T, had: T) => (given === undefined ? had : clean(given));
-  const fields = { oil_grade: grade, capacity_l: litres, oil_filter_part: filter,
+  const fields = { oil_grade: grade, capacity_l: litres, oil_filter_part: filter, ...(specOut !== undefined ? { oil_spec: specOut } : {}),
     cabin_filter_part: keepOr(o.cabin, cleanFilter, v.spec?.cabin_filter_part ?? null),
     air_filter_part: keepOr(o.air, cleanFilter, v.spec?.air_filter_part ?? null),
     wiper_driver: keepOr(o.wiperDriver, wiper, v.spec?.wiper_driver ?? null),
@@ -161,7 +163,7 @@ async function setCarOilOnly(vehicleId: string, o: { grade?: string | null; litr
     const mine = v.engine ? rows.find((r) => engineMatches(v.engine!, r.engine)) : rows.find((r) => !r.engine) ?? (rows.length === 1 ? rows[0] : undefined);
     if (mine) { id = mine.id; await sbPatch("vehicle_specs", `id=eq.${id}`, fields); }
     else {
-      const keep = v.spec && v.spec.oil_grade?.toUpperCase() === grade.toUpperCase() ? { oil_spec: v.spec.oil_spec, fuel: v.spec.fuel } : {};
+      const keep = v.spec && v.spec.oil_grade?.toUpperCase() === grade.toUpperCase() ? { oil_spec: specOut !== undefined ? specOut : v.spec.oil_spec, fuel: v.spec.fuel } : {};
       const r = await sbInsert<{ id: string }>("vehicle_specs", { year_from: v.year, year_to: v.year, make: v.make, model: v.model, engine: v.engine || null,
         ...fields, source: "job_history", verified: true, times_done: 0, ...keep });
       if (!r.ok || !r.data) return { ok: false as const, error: "Couldn't save the oil" };

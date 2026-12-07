@@ -24,7 +24,7 @@ export async function customerDetail(id: string) {
     sbGet<{ id: string; year: number | null; make: string | null; model: string | null; engine: string | null; vin: string | null; last_km: number | null;
       vehicle_specs: { oil_grade: string | null; capacity_l: number | null; oil_filter_part: string | null; cabin_filter_part?: string | null; air_filter_part?: string | null;
         wiper_driver?: string | null; wiper_passenger?: string | null } | null }>(
-      `vehicles?select=id,year,make,model,engine,vin,last_km,vehicle_specs(oil_grade,capacity_l,oil_filter_part,cabin_filter_part,air_filter_part,wiper_driver,wiper_passenger)&customer_id=eq.${i}&order=created_at.desc`)
+      `vehicles?select=id,year,make,model,engine,vin,last_km,vehicle_specs(oil_grade,oil_spec,capacity_l,oil_filter_part,cabin_filter_part,air_filter_part,wiper_driver,wiper_passenger)&customer_id=eq.${i}&order=created_at.desc`)
       .catch(() => sbGet<never>(`vehicles?select=id,year,make,model,engine,vin,last_km,vehicle_specs(oil_grade,capacity_l,oil_filter_part)&customer_id=eq.${i}&order=created_at.desc`)),   // before migration 0026
     sbGet<{ id: string; done_at: string; revenue: number | null; hst: number | null; tip: number | null; total: number | null; service: string | null; vehicle_text: string | null;
       payment_method: string | null; receipt_token: string | null; receipt_no: number | null; imported_from: string | null; km: number | null;
@@ -52,7 +52,7 @@ export async function customerDetail(id: string) {
     vehicles: vehicles.map((v) => ({ id: v.id, name: [v.year, v.make, v.model].filter(Boolean).join(" ") || "Car", year: v.year, make: v.make, model: v.model, engine: v.engine, vin: v.vin, lastKm: v.last_km,
       oil: v.vehicle_specs ? [v.vehicle_specs.oil_grade, v.vehicle_specs.capacity_l ? `${v.vehicle_specs.capacity_l} L` : null].filter(Boolean).join(", ") : null,
       filter: v.vehicle_specs?.oil_filter_part ?? null,
-      spec: v.vehicle_specs ? { grade: v.vehicle_specs.oil_grade, litres: v.vehicle_specs.capacity_l, filter: v.vehicle_specs.oil_filter_part, cabin: v.vehicle_specs.cabin_filter_part ?? null,
+      spec: v.vehicle_specs ? { grade: v.vehicle_specs.oil_grade, spec: v.vehicle_specs.oil_spec ?? null, litres: v.vehicle_specs.capacity_l, filter: v.vehicle_specs.oil_filter_part, cabin: v.vehicle_specs.cabin_filter_part ?? null,
         air: v.vehicle_specs.air_filter_part ?? null, wiperDriver: v.vehicle_specs.wiper_driver ?? null, wiperPassenger: v.vehicle_specs.wiper_passenger ?? null } : null,
       parts: v.vehicle_specs ? [v.vehicle_specs.cabin_filter_part && `Cabin ${v.vehicle_specs.cabin_filter_part}`, v.vehicle_specs.air_filter_part && `Air ${v.vehicle_specs.air_filter_part}`,
         (v.vehicle_specs.wiper_driver || v.vehicle_specs.wiper_passenger) && `Wipers ${[v.vehicle_specs.wiper_driver, v.vehicle_specs.wiper_passenger].filter(Boolean).join(" / ")}`].filter(Boolean).join(" · ") || null : null })),

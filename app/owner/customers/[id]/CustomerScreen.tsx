@@ -327,9 +327,9 @@ function Referrals({ id, first }: { id: string; first: string }) {
   );
 }
 
-type CarSpec = { grade: string | null; litres: number | null; filter: string | null; cabin: string | null; air: string | null; wiperDriver: string | null; wiperPassenger: string | null };
+type CarSpec = { grade: string | null; spec?: string | null; litres: number | null; filter: string | null; cabin: string | null; air: string | null; wiperDriver: string | null; wiperPassenger: string | null };
 type CarRow = { id: string; name: string; year?: number | null; make?: string | null; model?: string | null; engine: string | null; vin: string | null; spec?: CarSpec | null };
-const OIL_KEYS = ["grade", "litres", "filter", "cabin", "air", "wiperDriver", "wiperPassenger"] as const;
+const OIL_KEYS = ["grade", "spec", "litres", "filter", "cabin", "air", "wiperDriver", "wiperPassenger"] as const;
 /** Fix a car: year, make, model, engine size, VIN, and its oil, litres, filters and wipers (saved as ours, so the next booking uses them). */
 function CarEdit({ customerId, car, onDone }: { customerId: string; car: CarRow; onDone: (saved: boolean) => void }) {
   const [f, setF] = useState({ year: car.year ? String(car.year) : "", make: car.make ?? "", model: car.model ?? "", engine: car.engine ?? "", vin: car.vin ?? "" });
@@ -365,6 +365,7 @@ function CarEdit({ customerId, car, onDone }: { customerId: string; car: CarRow;
       <p className="text-xs font-extrabold uppercase tracking-wide text-[#4a5878] mt-1">Oil and parts</p>
       <div className="grid grid-cols-3 gap-2">
         <label className="text-xs font-semibold flex flex-col gap-1">Oil<input value={oil.grade} onChange={setO("grade")} placeholder="0W-20" autoCapitalize="characters" className={field} /></label>
+        <label className="text-xs font-semibold flex flex-col gap-1 col-span-2">Must meet (the approval the oil has to meet)<input value={oil.spec} onChange={setO("spec")} placeholder="e.g. VW 502 00, or leave empty" className={field} /></label>
         <label className="text-xs font-semibold flex flex-col gap-1">Litres<input value={oil.litres} onChange={setO("litres")} placeholder="4.4" inputMode="decimal" className={field} /></label>
         <label className="text-xs font-semibold flex flex-col gap-1">Oil filter<input value={oil.filter} onChange={setO("filter")} autoCapitalize="characters" className={`${field} font-mono`} /></label>
       </div>
