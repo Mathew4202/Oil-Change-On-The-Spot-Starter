@@ -1,4 +1,5 @@
 // GET → lines that need a look + past uploads
+// DELETE ?import=<id> → take a whole uploaded statement back out (its lines and the fees made from them)
 // POST {file: dataURL, name} → read a CSV or PDF statement, save and match it
 // PATCH {id, action: expense|personal|ok|undo, category?} → owner sorts a line
 import { NextRequest, NextResponse } from "next/server";
@@ -6,7 +7,7 @@ import { currentOwner } from "@/lib/os/auth";
 import { sbGet } from "@/lib/os/db";
 import { parseBankCsv } from "@/lib/os/bank";
 import { readStatementPdf } from "@/lib/os/bank-pdf";
-import { importStatement, decideLine } from "@/lib/os/bank-import";
+import { importStatement, decideLine, removeImport } from "@/lib/os/bank-import";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 120;
@@ -44,5 +45,14 @@ export async function PATCH(req: NextRequest) {
   const b = await req.json().catch(() => ({}));
   if (!b.id || !["expense", "personal", "ok", "undo"].includes(b.action)) return NextResponse.json({ error: "Bad request" }, { status: 400 });
   const r = await decideLine(String(b.id), b.action, typeof b.category === "string" ? b.category.slice(0, 30) : null, owner);
+  return NextResponse.json(r, { status: r.ok ? 200 : 400 });
+}
+
+export async function DELETE(req: NextRequest) {
+  const owner = currentOwner();
+  if (!owner) return NextResponse.json({ error: "Please sign in" }, { status: 401 });
+  const id = req.nextUrl.searchParams.get("import") || "";
+  if (!/^[0-9a-f-]{36}$/i.test(id)) return NextResponse.json({ error: "bad id" }, { status: 400 });
+  const r = await removeImport(id, owner);
   return NextResponse.json(r, { status: r.ok ? 200 : 400 });
 }

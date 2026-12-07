@@ -1,6 +1,6 @@
 // Save an uploaded statement, match it, and handle the owner's decisions on lines that need a look.
 import crypto from "crypto";
-import { sbGet, sbInsert, sbPatch, sbHeaders, enc } from "@/lib/os/db";
+import { sbGet, sbInsert, sbPatch, sbDelete, sbHeaders, enc } from "@/lib/os/db";
 import { halifaxDate } from "@/lib/os/slots";
 import { lineKeys, matchStatement, type Parsed, type Result } from "@/lib/os/bank";
 
@@ -108,4 +108,20 @@ export async function linkReceiptToBank(expenseId: string, total: number, date: 
   await sbPatch("bank_lines", `id=eq.${l.id}`, { status: "matched", kind: "receipt", expense_ids: [expenseId] });
   await sbPatch("expenses", `id=eq.${enc(expenseId)}`, { bank_line_id: l.id, bank_matched_at: new Date().toISOString() });
   return l.id;
+}
+
+/** Take a whole uploaded statement back out: its lines, the bank-fee expenses made from them, and any links. */
+export async function removeImport(importId: string, owner: string) {
+  if (!owner) return { ok: false as const, error: "Please sign in" };
+  const lines = await sbGet<{ id: string }>(`bank_lines?select=id&import_id=eq.${enc(importId)}`);
+  const ids = lines.map((l) => l.id);
+  if (ids.length) {
+    const list = `(${ids.map(enc).join(",")})`;
+    await sbDelete("expenses", `source=eq.bank&bank_line_id=in.${list}`);
+    await sbPatch("expenses", `bank_line_id=in.${list}`, { bank_line_id: null, bank_matched_at: null });
+    await sbPatch("payments", `bank_line_id=in.${list}`, { bank_line_id: null });
+    await sbDelete("bank_lines", `id=in.${list}`);
+  }
+  const gone = await sbDelete("bank_imports", `id=eq.${enc(importId)}`);
+  return gone ? { ok: true as const, lines: ids.length } : { ok: false as const, error: "Couldn't remove that statement. Try again." };
 }

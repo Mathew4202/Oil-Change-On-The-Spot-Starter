@@ -374,6 +374,9 @@ function MonthChart({ months, year, pick, setPick }: { months: Month[]; year: st
 function BankSection({ status, lines, recent, reload }: { status: Data["bank"]; lines: BankLine[]; recent: BankLine[]; reload: () => void }) {
   const file = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false); const [res, setRes] = useState<Upload | null>(null); const [showDone, setShowDone] = useState(false);
+  const [uploads, setUploads] = useState<{ id: string; file_name: string; from_date: string; to_date: string; lines: number }[]>([]);
+  const loadUploads = useCallback(() => fetch("/api/owner/bank", { cache: "no-store" }).then((r) => r.json()).then((d) => setUploads(d.imports || [])).catch(() => {}), []);
+  useEffect(() => { loadUploads(); }, [loadUploads, status.lastStatement]);
   const daysSince = status.lastStatement ? Math.round((Date.parse(status.today) - Date.parse(status.lastStatement)) / 86400000) : null;
 
   async function upload(f: File) {
@@ -402,6 +405,26 @@ function BankSection({ status, lines, recent, reload }: { status: Data["bank"]; 
       {res && (res.ok
         ? <p className="rounded-xl p-3 bg-[#dff3e6] text-[15px]"><strong>{res.account}, {nice(res.from!)} to {nice(res.to!)}.</strong> {res.added} new line{res.added === 1 ? "" : "s"}: {res.matched} matched, {res.auto} sorted on their own, {res.needsLook} need a look.{res.skipped ? ` ${res.skipped} were already in from before.` : ""}</p>
         : <p className="rounded-xl p-3 bg-[#fde8e8] text-[#9b1c1c] font-semibold">{res.error}</p>)}
+
+      {uploads.length > 0 && (
+        <details className="rounded-xl border border-[#c8d0e0] p-3">
+          <summary className="font-bold text-sm cursor-pointer">Uploaded statements ({uploads.length})</summary>
+          <div className="flex flex-col gap-2 mt-2">
+            {uploads.map((u) => (
+              <div key={u.id} className="flex items-center justify-between gap-2 text-sm">
+                <span>{u.file_name} · {nice(u.from_date)} to {nice(u.to_date)} · {u.lines} lines</span>
+                <button onClick={async () => {
+                  if (!window.confirm(`Remove ${u.file_name}? Its lines and any fees made from them are taken out. You can upload it again after.`)) return;
+                  const r = await fetch(`/api/owner/bank?import=${encodeURIComponent(u.id)}`, { method: "DELETE" });
+                  const d = await r.json().catch(() => ({}));
+                  if (!r.ok || !d.ok) { window.alert(d.error || "Couldn't remove it. Try again."); return; }
+                  loadUploads(); reload();
+                }} className="shrink-0 h-9 px-3 rounded-lg border border-[#c8d0e0] font-bold text-[#9b1c1c]">Remove</button>
+              </div>
+            ))}
+          </div>
+        </details>
+      )}
 
       {lines.length > 0 && (
         <div className="flex flex-col gap-2">
