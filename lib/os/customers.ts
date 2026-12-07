@@ -22,7 +22,7 @@ export async function customerDetail(id: string) {
     sbGet<CustRow & { notes: string | null; review_asked_at: string | null; city: string | null; sms_opt_out_at: string | null; sms_opt_out_by: string | null }>(
       `customers?select=id,first_name,last_name,phone,email,address,city,notes,sms_opt_out,sms_opt_out_at,sms_opt_out_by,created_at,source,review_asked_at,vehicles(year,make,model)&id=eq.${i}`),
     sbGet<{ id: string; year: number | null; make: string | null; model: string | null; engine: string | null; vin: string | null; last_km: number | null;
-      vehicle_specs: { oil_grade: string | null; capacity_l: number | null; oil_filter_part: string | null; cabin_filter_part?: string | null; air_filter_part?: string | null;
+      vehicle_specs: { oil_grade: string | null; oil_spec?: string | null; capacity_l: number | null; oil_filter_part: string | null; cabin_filter_part?: string | null; air_filter_part?: string | null;
         wiper_driver?: string | null; wiper_passenger?: string | null } | null }>(
       `vehicles?select=id,year,make,model,engine,vin,last_km,vehicle_specs(oil_grade,oil_spec,capacity_l,oil_filter_part,cabin_filter_part,air_filter_part,wiper_driver,wiper_passenger)&customer_id=eq.${i}&order=created_at.desc`)
       .catch(() => sbGet<never>(`vehicles?select=id,year,make,model,engine,vin,last_km,vehicle_specs(oil_grade,capacity_l,oil_filter_part)&customer_id=eq.${i}&order=created_at.desc`)),   // before migration 0026
