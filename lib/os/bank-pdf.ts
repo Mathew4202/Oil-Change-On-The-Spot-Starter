@@ -14,12 +14,12 @@ export async function readStatementPdf(base64: string): Promise<Parsed> {
       const page = await pdf.getPage(p);
       const tc = await page.getTextContent();
       const byY = new Map<number, Row>();
-      for (const it of tc.items as { str?: string; transform?: number[] }[]) {
+      for (const it of tc.items as { str?: string; transform?: number[]; width?: number }[]) {
         if (!it.str || !it.transform) continue;
         full += `${it.str} `;
         const y = Math.round(it.transform[5] / 3) * 3;   // same line within a few points
         const r = byY.get(y) ?? { page: p, y, items: [] };
-        r.items.push({ x: it.transform[4], str: it.str });
+        r.items.push({ x: it.transform[4], str: it.str, w: it.width });
         byY.set(y, r);
       }
       rows.push(...[...byY.values()].sort((a, b) => b.y - a.y));   // top of the page first
