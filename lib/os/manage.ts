@@ -239,7 +239,7 @@ export async function tellNewPrice(id: string, total: number, oldTotal: number |
 }
 
 export type BookingEdit = { firstName?: string; lastName?: string; phone?: string; email?: string; address?: string; notes?: string;
-  car?: { year?: unknown; make?: unknown; model?: unknown; engine?: unknown }; oil?: { grade?: string; litres?: string | number; filter?: string };
+  car?: { year?: unknown; make?: unknown; model?: unknown; engine?: unknown }; oil?: { grade?: string; litres?: string | number; filter?: string; spec?: string };
   parts?: { cabin?: string; air?: string; wiperDriver?: string; wiperPassenger?: string };
   removeLines?: number[]; addAddons?: string[]; tell?: boolean };   // price lines they don't want any more (a cabin filter they changed their mind on)
 
@@ -249,8 +249,8 @@ export async function bookingForEdit(id: string) {
     customers: { id: string; first_name: string | null; last_name: string | null; phone: string | null; email: string | null } | null;
     services: { job?: string; addons?: string[] } | null; cars: number | null; quote_breakdown: { lines?: { label: string; amount: number }[] } | null;
     vehicles: { year: number | null; make: string | null; model: string | null; engine: string | null;
-      vehicle_specs: { oil_grade: string | null; capacity_l: number | null; oil_filter_part: string | null; cabin_filter_part: string | null; air_filter_part: string | null; wiper_driver: string | null; wiper_passenger: string | null } | null } | null }>(
-    `bookings?select=id,address,notes,vehicle_id,fleet_account_id,services,cars,quote_breakdown,customers(id,first_name,last_name,phone,email),vehicles(year,make,model,engine,vehicle_specs(oil_grade,capacity_l,oil_filter_part,cabin_filter_part,air_filter_part,wiper_driver,wiper_passenger))&id=eq.${enc(id)}`);
+      vehicle_specs: { oil_grade: string | null; oil_spec?: string | null; capacity_l: number | null; oil_filter_part: string | null; cabin_filter_part: string | null; air_filter_part: string | null; wiper_driver: string | null; wiper_passenger: string | null } | null } | null }>(
+    `bookings?select=id,address,notes,vehicle_id,fleet_account_id,services,cars,quote_breakdown,customers(id,first_name,last_name,phone,email),vehicles(year,make,model,engine,vehicle_specs(oil_grade,oil_spec,capacity_l,oil_filter_part,cabin_filter_part,air_filter_part,wiper_driver,wiper_passenger))&id=eq.${enc(id)}`);
   if (!b) return null;
   const c = b.customers, v = b.vehicles, sp = v?.vehicle_specs;
   const { stockFor } = await import("@/lib/os/spec-learn");
@@ -259,7 +259,7 @@ export async function bookingForEdit(id: string) {
   const addons = (b.services?.addons ?? []).filter((a) => a === "cabin_filter" || a === "engine_filter" || a === "wipers");
   const parts = { cabin: sp?.cabin_filter_part ?? "", air: sp?.air_filter_part ?? "", wiperDriver: sp?.wiper_driver ?? "", wiperPassenger: sp?.wiper_passenger ?? "" };
   return { withOil: !job || job === "oil_change" || job === "seasonal", job: job ?? "oil_change", cars: b.cars || 1, addons, parts, lines: b.quote_breakdown?.lines ?? [], allAddons: b.services?.addons ?? [],
-    oil: { grade: sp?.oil_grade ?? "", litres: sp?.capacity_l != null ? String(Number(sp.capacity_l)) : "", filter: sp?.oil_filter_part ?? "" },
+    oil: { grade: sp?.oil_grade ?? "", litres: sp?.capacity_l != null ? String(Number(sp.capacity_l)) : "", filter: sp?.oil_filter_part ?? "", spec: sp?.oil_spec ?? "" },
     stock: await stockFor(sp?.oil_filter_part ?? null, sp?.oil_grade ?? null), firstName: c?.first_name ?? "", lastName: c?.last_name ?? "", phone: (c?.phone ?? "").replace(/^\+1/, ""), email: c?.email ?? "",
     address: b.address ?? "", notes: b.notes ?? "", hasCustomer: !!c, fleet: !!b.fleet_account_id,
     car: { year: v?.year ? String(v.year) : "", make: v?.make ?? "", model: v?.model ?? "", engine: v?.engine ?? "" } };

@@ -8,7 +8,7 @@ const field = "h-12 rounded-xl border px-3 text-base w-full bg-white font-normal
 const lbl = "flex flex-col gap-1 text-sm font-semibold min-w-0";
 
 type Car = { year: string; make: string; model: string; engine: string };
-type Oil = { grade: string; litres: string; filter: string };
+type Oil = { grade: string; litres: string; filter: string; spec: string };
 type Parts = { cabin: string; air: string; wiperDriver: string; wiperPassenger: string };
 type Details = { firstName: string; lastName: string; phone: string; email: string; address: string; notes: string; hasCustomer: boolean; fleet: boolean; car: Car;
   withOil: boolean; job: string; cars: number; oil: Oil; addons: string[]; parts: Parts; lines: { label: string; amount: number }[]; allAddons?: string[]; stock: { filter: number | null; oil: number | null } };
@@ -129,6 +129,7 @@ export default function EditBooking({ bookingId, onClose }: { bookingId: string;
                   <label className={lbl}>{d.cars > 1 ? "Litres each" : "Litres"}<input id="eb-litres" value={d.oil.litres} onChange={(e) => setOil("litres", e.target.value)} inputMode="decimal" placeholder="4.4" className={field} style={{ borderColor: LINE }} /></label>
                   <label className={lbl}>Filter<input id="eb-filter" value={d.oil.filter} onChange={(e) => setOil("filter", e.target.value)} placeholder="27356" autoCapitalize="characters" className={field} style={{ borderColor: LINE }} /></label>
                 </div>
+                <label className={lbl}>Must meet (the approval the oil has to meet)<input id="eb-spec" value={d.oil.spec} onChange={(e) => setOil("spec", e.target.value)} placeholder="e.g. VW 502 00, or leave empty" className={field} style={{ borderColor: LINE }} /></label>
                 {start?.oil.grade && (d.stock.filter != null || d.stock.oil != null) && JSON.stringify(d.oil) === JSON.stringify(start.oil) && (
                   <p className="text-xs text-[#4a5878]">In Stock: {d.stock.filter != null ? `${d.stock.filter} of filter ${start.oil.filter}` : `filter ${start.oil.filter || "?"} not in Stock`}{d.stock.oil != null ? `, ${d.stock.oil} L of ${start.oil.grade}` : ""}</p>
                 )}
