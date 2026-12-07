@@ -67,6 +67,12 @@ export async function saveExpense(scanIn: Scan, photoPath: string | null, owner:
     if (!STOCK_CATS.includes(it.category) || it.qty <= 0) continue;
     const isOil = it.category === "oil", sup = SUPPLY[it.category];
     if (isOil && (!it.oilGrade || !it.litresPerUnit)) continue;                 // can't track oil without grade + size
+    if (isOil) {
+      // a European spec (VW 508, BMW LL, 229 for MB) is its own oil: "Euro 0W-20", the name the stock, prices and car lookups use
+      const base = it.oilGrade!.replace(/^euro\s*/i, "").trim().toUpperCase();
+      const euro = /^euro/i.test(it.oilGrade!) || /euro|\bvw\b|\bbmw\b|\b50[0-9]\b|\b229\b|\bll-?\d|dexos/i.test(it.description);
+      it.oilGrade = euro ? `Euro ${base}` : base;
+    }
     if (!isOil && !sup && !it.partNumber) continue;                             // filters etc. are tracked by part number
     const partNumber = isOil ? `OIL-${it.oilGrade}` : sup ? sup.pn : it.partNumber!;
     // a filter none of our cars use and not linked yet: ask if it's the same as one they use (Parts Source vs NAPA)
@@ -98,7 +104,7 @@ export async function saveExpense(scanIn: Scan, photoPath: string | null, owner:
       prices[prices.length - 1] = `${it.oilGrade} at $${unitCostAfterTax.toFixed(2)}/L looks wrong, so the oil price wasn't changed. Check the litres per jug`;
     } else if (isOil) {
       // The pricing engine uses this: what we actually pay per litre, after HST
-      const grade = /euro|vw|504|507|229|ll-0/i.test(it.description) ? `Euro ${it.oilGrade}` : it.oilGrade!;
+      const grade = it.oilGrade!;   // already "Euro 0W-20" or "0W-20" from above
       await sbInsert("oil_prices", { grade, cost_per_l: unitCostAfterTax, supplier: scan.vendor, updated_at: new Date().toISOString() }, { upsertOn: "grade" });
     }
   }
