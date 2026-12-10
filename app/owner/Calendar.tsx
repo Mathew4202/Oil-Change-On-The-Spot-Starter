@@ -31,6 +31,7 @@ type Day = {
   date: string; jobs: Job[]; timeOff: { id: string; starts_at: string; ends_at: string; reason: string | null }[];
   holds?: { id: string; start: string; end: string; expires: string; name: string | null; phone: string | null; job: string; cars: number; note: string | null; by: string | null; link: string }[];
   totals: { jobs: number; booked: number | null; profit: number | null }; gasPerJob?: number | null; stores?: Record<string, string>;
+  cancelled?: { id: string; starts_at: string; fee: number; reason: string | null; name: string }[];
   bring: { oil: { grade: string; litres: number }[]; filters: { part: string; qty: number; inStock: number }[]; missing?: string[]; addons?: { label: string; qty: number; inStock: number | null; unit?: string | null }[] };
   route?: { link: string | null; stops: number; offers: { booking_id: string; to_start: string; status: string }[] } | null;
 };
@@ -194,6 +195,18 @@ export default function Calendar({ owner, initialDate, bookFor }: { owner: strin
         <PushToggle compact />
         {!day && !error && <p className="text-center text-[#4a5878] py-10">Loading…</p>}
 
+        {day && (day.cancelled?.length ?? 0) > 0 && (
+          <div className="rounded-xl border border-[#c8d0e0] p-3 text-sm bg-white">
+            <p className="font-extrabold text-[#4a5878]">Cancelled ({day.cancelled!.length})</p>
+            {day.cancelled!.map((c) => (
+              <p key={c.id} className="mt-1">
+                <span className="font-semibold">{c.name}</span> · {new Date(c.starts_at).toLocaleTimeString("en-CA", { hour: "numeric", minute: "2-digit", timeZone: "America/Halifax" })}
+                {c.fee > 0 ? <span className="text-[#9b1c1c]"> · ${c.fee.toFixed(2)} fee</span> : <span> · no fee</span>}
+                {c.reason ? <span className="text-[#4a5878]"> · {c.reason}</span> : null}
+              </p>
+            ))}
+          </div>
+        )}
         {day && (day.bring.missing?.length ?? 0) > 0 && (
           <div className="rounded-xl p-3 text-[15px] leading-snug border" style={{ background: "#fdecea", borderColor: "#e8a29b" }}>
             <strong className="text-[#9b1c1c]">Part # missing, look it up and buy it:</strong>{" "}{day.bring.missing!.join(" · ")}

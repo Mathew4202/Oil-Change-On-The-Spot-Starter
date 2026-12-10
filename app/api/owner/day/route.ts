@@ -218,8 +218,11 @@ export async function GET(req: NextRequest) {
 
   const holds = holdRows.map((h) => ({ id: h.id, start: h.starts_at, end: h.ends_at, expires: h.expires_at, name: h.first_name, phone: h.phone,
     job: h.job, cars: h.cars, note: h.note, by: h.created_by, link: holdLink(h.token) }));
+  // cancelled visits for the day: shown so the day's changes are seen at a glance (they're not jobs)
+  const cancelled = await sbGet<{ id: string; starts_at: string; cancel_fee: number | null; cancel_reason: string | null; customers: { first_name: string | null; last_name: string | null } | null }>(
+    `bookings?select=id,starts_at,cancel_fee,cancel_reason,customers(first_name,last_name)&starts_at=gte.${from}&starts_at=lt.${to}&status=eq.cancelled&order=starts_at`).catch(() => []);
   return NextResponse.json({
-    date, jobs, timeOff: off, holds, route, stores, gasPerJob: money ? gas?.perJob ?? null : null,
+    date, jobs, cancelled: cancelled.map((c) => ({ id: c.id, starts_at: c.starts_at, fee: Number(c.cancel_fee ?? 0), reason: c.cancel_reason, name: [c.customers?.first_name, c.customers?.last_name].filter(Boolean).join(" ") || "Customer" })), timeOff: off, holds, route, stores, gasPerJob: money ? gas?.perJob ?? null : null,
     totals: {
       jobs: jobs.length,
       booked: money ? Math.round(jobs.reduce((s, j) => s + (j.total || 0), 0) * 100) / 100 : null,
