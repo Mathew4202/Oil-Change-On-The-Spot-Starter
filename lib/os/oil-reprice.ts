@@ -15,8 +15,8 @@ export async function repriceOilForCar(vehicleId: string, opts: { bookingId?: st
     `vehicles?select=year,make,model,engine,spec_id&id=eq.${enc(vehicleId)}`).catch(() => []);
   if (!car?.year || !car.make || !car.model) return { changed: 0 };
   const bookings = await sbGet<{ id: string; starts_at: string; cars: number | null; services: { job?: string; addons?: string[] } | null; quote_breakdown: Quote | null }>(
-    `bookings?select=id,starts_at,cars,services,quote_breakdown&vehicle_id=eq.${enc(vehicleId)}&status=in.(confirmed,requested)` +
-    `&starts_at=gte.${new Date().toISOString()}${opts.bookingId ? `&id=eq.${enc(opts.bookingId)}` : ""}&order=starts_at&limit=20`).catch(() => []);
+    `bookings?select=id,starts_at,cars,services,quote_breakdown&vehicle_id=eq.${enc(vehicleId)}&status=in.(confirmed,requested,in_progress)` +
+    `&starts_at=gte.${new Date(Date.now() - 24 * 3600e3).toISOString()}${opts.bookingId ? `&id=eq.${enc(opts.bookingId)}` : ""}&order=starts_at&limit=20`).catch(() => []);
   let changed = 0;
   for (const b of bookings) {
     const job = b.services?.job ?? "oil_change";
@@ -44,7 +44,7 @@ export async function repriceOilForCar(vehicleId: string, opts: { bookingId?: st
 
 /** Nightly: every car with an upcoming visit gets its oil line checked against the car's current oil. */
 export async function repriceUpcomingOil() {
-  const rows = await sbGet<{ vehicle_id: string | null }>(`bookings?select=vehicle_id&vehicle_id=not.is.null&status=in.(confirmed,requested)&starts_at=gte.${new Date().toISOString()}&limit=500`).catch(() => []);
+  const rows = await sbGet<{ vehicle_id: string | null }>(`bookings?select=vehicle_id&vehicle_id=not.is.null&status=in.(confirmed,requested,in_progress)&starts_at=gte.${new Date(Date.now() - 24 * 3600e3).toISOString()}&limit=500`).catch(() => []);
   let changed = 0;
   for (const v of new Set(rows.map((r) => r.vehicle_id).filter(Boolean) as string[])) changed += (await repriceOilForCar(v)).changed;
   return { changed };
