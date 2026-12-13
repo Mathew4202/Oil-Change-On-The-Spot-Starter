@@ -157,7 +157,9 @@ async function setCarOilOnly(vehicleId: string, o: { grade?: string | null; spec
     wiper_driver: keepOr(o.wiperDriver, wiper, v.spec?.wiper_driver ?? null),
     wiper_passenger: keepOr(o.wiperPassenger, wiper, v.spec?.wiper_passenger ?? null) };
   let id: string | null = null;
-  const linkedExact = !!v.spec && v.spec.year_from === v.year && v.spec.year_to === v.year;
+  // a row is changed in place only when this exact year and no other car is linked to it (else every car on it would change)
+  const usedByOthers = async (rowId: string) => (await sbGet<{ id: string }>(`vehicles?select=id&spec_id=eq.${enc(rowId)}&id=neq.${enc(vehicleId)}&limit=1`).catch(() => [])).length > 0;
+  const linkedExact = !!v.spec && v.spec.year_from === v.year && v.spec.year_to === v.year && !(await usedByOthers(v.spec.id));
   if (v.spec && (v.spec.source === "job_history" || v.spec.source === "sheet") && linkedExact) {
     id = v.spec.id;   // ours already for this exact year: correct it
     if (!(await sbPatch("vehicle_specs", `id=eq.${id}`, fields))) return { ok: false as const, error: "Couldn't save the oil" };
@@ -165,7 +167,7 @@ async function setCarOilOnly(vehicleId: string, o: { grade?: string | null; spec
     const rows = sameCar(await sbGet<OurRow>(`vehicle_specs?select=id,year_from,year_to,make,model,engine,oil_grade,capacity_l,oil_filter_part,source,times_done&source=in.(sheet,job_history)&year_from=lte.${v.year}&year_to=gte.${v.year}&oil_grade=not.is.null`).catch(() => []), v.make, v.model)
       .filter((r) => r.year_from === v.year && r.year_to === v.year);   // this year only: a wider row is shared with other years
     const mine = v.engine ? rows.find((r) => engineMatches(v.engine!, r.engine)) : rows.find((r) => !r.engine) ?? (rows.length === 1 ? rows[0] : undefined);
-    if (mine) { id = mine.id; await sbPatch("vehicle_specs", `id=eq.${id}`, fields); }
+    if (mine && !(await usedByOthers(mine.id))) { id = mine.id; await sbPatch("vehicle_specs", `id=eq.${id}`, fields); }
     else {
       const keep = v.spec && v.spec.oil_grade?.toUpperCase() === grade.toUpperCase() ? { oil_spec: specOut !== undefined ? specOut : v.spec.oil_spec, fuel: v.spec.fuel } : {};
       const r = await sbInsert<{ id: string }>("vehicle_specs", { year_from: v.year, year_to: v.year, make: v.make, model: v.model, engine: v.engine || null,
