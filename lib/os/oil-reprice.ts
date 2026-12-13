@@ -11,8 +11,8 @@ const r2 = (n: number) => Math.round(n * 100) / 100;
 const isOilLine = (l: L) => /oil change/i.test(l.label);
 
 export async function repriceOilForCar(vehicleId: string, opts: { bookingId?: string } = {}) {
-  const [car] = await sbGet<{ year: number | null; make: string | null; model: string | null; engine: string | null }>(
-    `vehicles?select=year,make,model,engine&id=eq.${enc(vehicleId)}`).catch(() => []);
+  const [car] = await sbGet<{ year: number | null; make: string | null; model: string | null; engine: string | null; spec_id: string | null }>(
+    `vehicles?select=year,make,model,engine,spec_id&id=eq.${enc(vehicleId)}`).catch(() => []);
   if (!car?.year || !car.make || !car.model) return { changed: 0 };
   const bookings = await sbGet<{ id: string; starts_at: string; cars: number | null; services: { job?: string; addons?: string[] } | null; quote_breakdown: Quote | null }>(
     `bookings?select=id,starts_at,cars,services,quote_breakdown&vehicle_id=eq.${enc(vehicleId)}&status=in.(confirmed,requested)` +
@@ -26,7 +26,7 @@ export async function repriceOilForCar(vehicleId: string, opts: { bookingId?: st
     if (!old || !oldOil) continue;
     const addons = (b.services?.addons ?? []).filter((a) => a !== "oil_change");
     const { quote } = await buildQuote({ year: car.year, make: car.make, model: car.model, engine: car.engine, job: job as never, addons: addons as never,
-      own: null, km: null, cars: b.cars || 1, date: halifaxDate(new Date(b.starts_at)) }).catch(() => ({ quote: null as unknown as Quote }));
+      own: null, km: null, cars: b.cars || 1, date: halifaxDate(new Date(b.starts_at)), specId: car.spec_id }).catch(() => ({ quote: null as unknown as Quote }));
     const newOil = quote?.lines?.find(isOilLine);
     if (!newOil) continue;
     if (newOil.label === oldOil.label && r2(Number(newOil.amount)) === r2(Number(oldOil.amount))) continue;

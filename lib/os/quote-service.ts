@@ -51,6 +51,7 @@ export type QuoteRequest = {
   inSeason?: boolean;   // the visit date falls in a seasonal window (oil + tires gets the bigger discount)
   cars?: number;   // same car, several vehicles (e.g. a fleet visit): everything but travel is per car
   date?: string | null;   // visit day (Halifax "YYYY-MM-DD"): the Christmas deal applies Dec 1 to Jan 1
+  specId?: string | null;   // the car's own spec row (vehicles.spec_id): its oil is what goes in, not a name match
 };
 
 const norm = (s: string | null | undefined) => (s || "").toLowerCase().replace(/[^a-z0-9.]/g, "");
@@ -258,7 +259,8 @@ export async function buildQuote(reqIn: QuoteRequest) {
   // Pick the engine: the one they chose, the only one, or else the one that costs us most (safe for profit)
   let spec: Spec | null = null;
   let quote: Quote;
-  const chosen = req.engine ? rows.find((x) => engineMatches(req.engine!, x.engine)) : undefined;
+  const pinned = req.specId ? rows.find((x) => x.id === req.specId) : undefined;
+  const chosen = pinned ?? (req.engine ? rows.find((x) => engineMatches(req.engine!, x.engine)) : undefined);
   if (req.engine && !chosen) {
     // their engine isn't on file (yet): class price, flagged for HQ, never another engine's oil
     spec = rows.find((x) => !x.engine) ?? null;
