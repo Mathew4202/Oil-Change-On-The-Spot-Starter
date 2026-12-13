@@ -84,6 +84,8 @@ export async function GET(req: NextRequest) {
   //     zig-zag across town, sit in rush hour far from home, or leave a big empty stretch (they say yes or no)
   await closeRouteOffers().catch(() => 0);
   // 4d) pay-later bills past due: the late fee once, then interest every 30 days (and a text with the new amount)
+  // 4d-2) upcoming visits take their car's current oil line and price (so the card and invoice match the oil going in)
+  const oilPrices = await (await import("@/lib/os/oil-reprice")).repriceUpcomingOil().catch((e) => ({ changed: 0, note: String(e).slice(0, 120) }));
   const late = await chargeLateBills().catch((e) => ({ charged: 0, note: String(e).slice(0, 120) }));   // trades nobody finished answering: whoever said yes keeps their time
   const route = {
     tomorrow: await offerRouteMoves(tomorrow).catch((e) => ({ offered: 0, note: String(e).slice(0, 120) })),
@@ -98,7 +100,7 @@ export async function GET(req: NextRequest) {
     ? await backupNow().catch((e) => ({ sent: false, reason: String(e).slice(0, 120) })) : null;
   // 5) What Quo sent us is only kept two weeks
   await sbDelete("webhook_log", `at=lt.${new Date(Date.now() - 14 * 86400000).toISOString()}`).catch(() => null);
-  return NextResponse.json({ ok: true, today, tomorrow, ...out, planBills: plans.billed, plansEnded: plans.ended, specsFilled: specs.filled, oilAttached, cardsWaiting, route, late, fillIns, backup, square });
+  return NextResponse.json({ ok: true, today, tomorrow, ...out, planBills: plans.billed, plansEnded: plans.ended, specsFilled: specs.filled, oilAttached, cardsWaiting, route, late, oilPrices, fillIns, backup, square });
 }
 
 function addDays(d: string, n: number) { const [y, m, dd] = d.split("-").map(Number); return new Date(Date.UTC(y, m - 1, dd + n)).toISOString().slice(0, 10); }

@@ -94,6 +94,8 @@ export const cleanGrade = (g: string) => g.trim().toUpperCase().replace(/\s+/g, 
 export async function setCarOil(vehicleId: string, o: { grade?: string | null; spec?: string | null; litres?: number | string | null; filter?: string | null;
   cabin?: string | null; air?: string | null; wiperDriver?: string | null; wiperPassenger?: string | null }) {
   const r = await setCarOilOnly(vehicleId, o);
+  // the car's upcoming bookings take the new oil line and price (the card and the invoice match)
+  if (r.ok) await (await import("@/lib/os/oil-reprice")).repriceOilForCar(vehicleId).catch(() => null);
   // the cabin and air filter fit every engine of that car: put them on all its specs, so the website price for
   // that year, make and model uses the filter's retail price whichever engine the customer picks
   if (r.ok && ((o.cabin !== undefined && o.cabin) || (o.air !== undefined && o.air))) {
