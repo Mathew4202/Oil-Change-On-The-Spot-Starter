@@ -5,7 +5,7 @@ import { sameCar } from "@/lib/os/car-match";
 import { engineMatches, findSpecs, type Spec } from "@/lib/os/quote-service";
 import { halifaxDate } from "@/lib/os/slots";
 
-type OurRow = { id: string; year_from: number; make: string; model: string; engine: string | null; oil_grade: string | null; capacity_l: number | null;
+type OurRow = { id: string; year_from: number; year_to?: number | null; make: string; model: string; engine: string | null; oil_grade: string | null; capacity_l: number | null;
   oil_filter_part: string | null; source: string | null; times_done: number | null };
 
 /** Called when a job is finished with the oil, litres and filter we used. */
@@ -116,9 +116,9 @@ export async function setCarOil(vehicleId: string, o: { grade?: string | null; s
 async function setCarOilOnly(vehicleId: string, o: { grade?: string | null; spec?: string | null; litres?: number | string | null; filter?: string | null;
   cabin?: string | null; air?: string | null; wiperDriver?: string | null; wiperPassenger?: string | null }) {
   const [v] = await sbGet<{ id: string; year: number | null; make: string | null; model: string | null; engine: string | null;
-    spec: { id: string; source: string | null; oil_grade: string | null; capacity_l: number | null; oil_filter_part: string | null; oil_spec: string | null; fuel: string | null;
+    spec: { id: string; source: string | null; year_from?: number | null; year_to?: number | null; oil_grade: string | null; capacity_l: number | null; oil_filter_part: string | null; oil_spec: string | null; fuel: string | null;
       cabin_filter_part: string | null; air_filter_part: string | null; wiper_driver: string | null; wiper_passenger: string | null } | null }>(
-    `vehicles?select=id,year,make,model,engine,spec:vehicle_specs(id,source,oil_grade,capacity_l,oil_filter_part,oil_spec,fuel,cabin_filter_part,air_filter_part,wiper_driver,wiper_passenger)&id=eq.${enc(vehicleId)}`);
+    `vehicles?select=id,year,make,model,engine,spec:vehicle_specs(id,source,year_from,year_to,oil_grade,capacity_l,oil_filter_part,oil_spec,fuel,cabin_filter_part,air_filter_part,wiper_driver,wiper_passenger)&id=eq.${enc(vehicleId)}`);
   if (!v) return { ok: false as const, error: "Car not found" };
   if (!v.year || !v.make || !v.model) return { ok: false as const, error: "Add the car's year, make and model first" };
   const grade = o.grade?.trim() ? cleanGrade(o.grade) : v.spec?.oil_grade ?? null;
@@ -157,11 +157,13 @@ async function setCarOilOnly(vehicleId: string, o: { grade?: string | null; spec
     wiper_driver: keepOr(o.wiperDriver, wiper, v.spec?.wiper_driver ?? null),
     wiper_passenger: keepOr(o.wiperPassenger, wiper, v.spec?.wiper_passenger ?? null) };
   let id: string | null = null;
-  if (v.spec && (v.spec.source === "job_history" || v.spec.source === "sheet")) {
-    id = v.spec.id;   // ours already: correct it (every car linked to it gets the fix)
+  const linkedExact = !!v.spec && v.spec.year_from === v.year && v.spec.year_to === v.year;
+  if (v.spec && (v.spec.source === "job_history" || v.spec.source === "sheet") && linkedExact) {
+    id = v.spec.id;   // ours already for this exact year: correct it
     if (!(await sbPatch("vehicle_specs", `id=eq.${id}`, fields))) return { ok: false as const, error: "Couldn't save the oil" };
   } else {
-    const rows = sameCar(await sbGet<OurRow>(`vehicle_specs?select=id,year_from,make,model,engine,oil_grade,capacity_l,oil_filter_part,source,times_done&source=in.(sheet,job_history)&year_from=lte.${v.year}&year_to=gte.${v.year}&oil_grade=not.is.null`).catch(() => []), v.make, v.model);
+    const rows = sameCar(await sbGet<OurRow>(`vehicle_specs?select=id,year_from,year_to,make,model,engine,oil_grade,capacity_l,oil_filter_part,source,times_done&source=in.(sheet,job_history)&year_from=lte.${v.year}&year_to=gte.${v.year}&oil_grade=not.is.null`).catch(() => []), v.make, v.model)
+      .filter((r) => r.year_from === v.year && r.year_to === v.year);   // this year only: a wider row is shared with other years
     const mine = v.engine ? rows.find((r) => engineMatches(v.engine!, r.engine)) : rows.find((r) => !r.engine) ?? (rows.length === 1 ? rows[0] : undefined);
     if (mine) { id = mine.id; await sbPatch("vehicle_specs", `id=eq.${id}`, fields); }
     else {

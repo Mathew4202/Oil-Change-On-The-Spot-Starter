@@ -85,8 +85,8 @@ function OneCar({ bookingId, owner, onClose, onNext }: { bookingId: string; owne
         const here = readDraft(bookingId), there = (c as Ctx & { draft?: Draft | null }).draft ?? null;
         const d = here && there ? ((here.at ?? 0) >= (there.at ?? 0) ? here : there) : here ?? there;
         if (d) {
-          if (d.km != null) setKm(d.km); if (d.vin != null) setVin(d.vin); if (d.grade != null) setGrade(d.grade); if (d.litres != null) setLitres(d.litres);
-          if (d.filter != null) setFilter(d.filter); if (d.checks) setChecks(d.checks); if (d.extras) setExtras(d.extras); if (d.doneBy) setDoneBy(d.doneBy);
+          if (d.km != null) setKm(d.km); if (d.vin != null) setVin(d.vin); // the oil and filter come from the car's own spec (an old draft must not put back the oil the car no longer uses)
+          if (!c.vehicle?.vehicle_specs) { if (d.grade != null) setGrade(d.grade); if (d.litres != null) setLitres(d.litres); if (d.filter != null) setFilter(d.filter); } if (d.checks) setChecks(d.checks); if (d.extras) setExtras(d.extras); if (d.doneBy) setDoneBy(d.doneBy);
           if (d.notes != null) setNotes(d.notes); if (d.custNote != null) setCustNote(d.custNote); if (d.pay != null) setPay(d.pay); if (d.tip != null) setTip(d.tip); if (d.email != null) setEmail(d.email);
           setRestored(true);
         }
