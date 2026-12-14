@@ -10,7 +10,7 @@ type Exp = { id: string; vendor: string | null; description: string | null; tota
 // what an expense counts as on the Money page
 const EXP_CATS: [string, string][] = [["oil", "Oil"], ["parts", "Filters and parts"], ["fuel", "Gas"], ["supplies", "Supplies and tools"], ["software", "Phone and software"],
   ["insurance", "Insurance"], ["fees", "Bank and card fees"], ["marketing", "Marketing"], ["truck", "Truck repairs"], ["other", "Other"]];
-const CATS: [string, string][] = [["oil_filter", "Oil filter"], ["cabin_filter", "Cabin filter"], ["engine_filter", "Engine filter"], ["wiper", "Wipers"], ["battery", "Battery"], ["oil", "Oil"], ["fluid", "Fluid"], ["gloves", "Gloves (boxes)"], ["shop_towels", "Shop towels"], ["supply", "Supplies"], ["tool", "Tool"], ["fuel", "Gas"], ["other", "Other"]];
+const CATS: [string, string][] = [["oil_filter", "Oil filter"], ["cabin_filter", "Cabin filter"], ["engine_filter", "Engine filter"], ["wiper", "Wipers"], ["battery", "Battery"], ["oil", "Oil"], ["oil_fee", "Oil eco fee"], ["fluid", "Fluid"], ["gloves", "Gloves (boxes)"], ["shop_towels", "Shop towels"], ["supply", "Supplies"], ["tool", "Tool"], ["fuel", "Gas"], ["other", "Other"]];
 const PAID: [string, string][] = [["card", "Card"], ["cash", "Cash"], ["on_account", "On account"], ["etransfer", "E-transfer"], ["unknown", "Not sure"]];
 const money = (n: number | null | undefined) => n == null ? "" : `$${Number(n).toFixed(2)}`;
 
