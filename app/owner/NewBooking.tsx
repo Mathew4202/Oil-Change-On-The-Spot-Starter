@@ -54,6 +54,7 @@ export default function NewBooking({ date: initialDate, onClose, customer: prese
   const [cars, setCars] = useState(1);
   // Job
   const [job, setJob] = useState<JobKind>("oil_change");
+  const [otherOn, setOtherOn] = useState(false); const [otherName, setOtherName] = useState("");   // a job we don't offer: named here, priced in Special price
   const [season, setSeason] = useState<string | null>(null);
   const [addons, setAddons] = useState<string[]>([]);
   const [own, setOwn] = useState<"" | "both" | "oil" | "filter">("");
@@ -187,7 +188,10 @@ export default function NewBooking({ date: initialDate, onClose, customer: prese
     if (!first.trim() || phone.replace(/\D/g, "").length < 10) return setErr("Add their name and a 10-digit phone number.");
     if (!address.trim()) return setErr("Add the address for the job.");
     if (!carReady) return setErr("Add the car: year, make and model.");
-    if (job === "parts" && !addons.filter((a) => a !== "tires").length) return setErr("Pick what they need for the parts visit.");
+    if (otherOn) {
+      if (!otherName.trim()) return setErr("Name the job.");
+      if (!(Number(special) > 0)) return setErr("Type the price for this job in Special price.");
+    } else if (job === "parts" && !addons.filter((a) => a !== "tires").length) return setErr("Pick what they need for the parts visit.");
     for (const x of more) if (!x.year || !x.make || !x.model) return setErr("Finish or remove the extra car.");
     if (!startIso) return setErr("Pick a time.");
     setBusy(true);
@@ -196,7 +200,7 @@ export default function NewBooking({ date: initialDate, onClose, customer: prese
       body: JSON.stringify({
         firstName: first.trim(), lastName: last.trim(), phone, address: address.trim(), ...(email.trim() ? { email: email.trim() } : {}), ...(place?.placeId ? { placeId: place.placeId } : {}),
         car: { year: Number(year), make: make.trim(), model: model.trim(), ...(engine.trim() && engine !== "unsure" ? { engine: engine.trim() } : {}) },
-        job, addons: keepAddons(job, addons), own: job === "oil_change" || job === "seasonal" ? own || null : null, start: startIso, cars, payMode, notes: notes.trim() || undefined, ...(referredBy.trim() ? { referredBy: referredBy.trim().slice(0, 80) } : {}),
+        job, addons: keepAddons(job, addons), own: job === "oil_change" || job === "seasonal" ? own || null : null, start: startIso, cars, payMode, notes: [otherOn ? `Job: ${otherName.trim()}` : null, notes.trim()].filter(Boolean).join(" · ") || undefined, ...(referredBy.trim() ? { referredBy: referredBy.trim().slice(0, 80) } : {}),
         priceOverride: !family && special.trim() ? Number(special) : null, ...(family ? { family: true } : {}),
         ...(more.length ? { moreCars: more.map((x) => ({ car: { year: Number(x.year), make: x.make, model: x.model, ...(x.engine && x.engine !== "unsure" ? { engine: x.engine } : {}) }, job: x.job, addons: extraAddons(x),
           own: null, ...(x.vin && x.vin.length === 17 ? { vin: x.vin } : {}), ...(x.job === "diagnostic" && x.problem.trim() ? { notes: `Problem: ${x.problem.trim()}` } : {}) })) } : {}),
@@ -298,9 +302,16 @@ export default function NewBooking({ date: initialDate, onClose, customer: prese
             <h3 className="font-extrabold text-lg">3. Job</h3>
             <div className="grid grid-cols-2 gap-2">
               {([["oil_change", "Oil change"], ["seasonal", "Seasonal package"], ["tires", "Tire change"], ["rotation", "Tire rotation"], ["parts", "Parts only"], ["diagnostic", "Diagnostic"]] as const).map(([k, n]) => (
-                <button key={k} onClick={() => setJob(k)} className="h-11 rounded-lg border text-sm font-bold" style={chip(job === k)}>{n}</button>
+                <button key={k} onClick={() => { setOtherOn(false); setJob(k); }} className="h-11 rounded-lg border text-sm font-bold" style={chip(job === k && !otherOn)}>{n}</button>
               ))}
+              <button onClick={() => { setOtherOn(true); setJob("parts"); }} className="h-11 rounded-lg border text-sm font-bold" style={chip(otherOn)}>Other job</button>
             </div>
+            {otherOn && (
+              <div className="flex flex-col gap-2">
+                <input value={otherName} onChange={(e) => setOtherName(e.target.value)} placeholder="What's the job? (e.g. brake pads front)" className={field} />
+                <p className="text-sm text-[#4a5878]">Type the price for this job in Special price below. The visit fee is not added.</p>
+              </div>
+            )}
             {job === "seasonal" && (
               <p className="text-sm text-[#4a5878]">Oil change + tire change on rims, $15 off.{!season && <span className="text-[#8a5a00] font-semibold"> Out of season on this day: customers can&apos;t book it online, but you can.</span>}</p>
             )}
@@ -309,7 +320,7 @@ export default function NewBooking({ date: initialDate, onClose, customer: prese
             {job === "rotation" && <p className="text-sm text-[#4a5878]">Tire rotation: ${ROTATION.Sedan}.</p>}
             {(
               <>
-                <p className="text-sm font-semibold">{job === "parts" ? "What do they need? ($50 visit + parts)" : "Add-ons"}</p>
+                {!otherOn && <p className="text-sm font-semibold">{job === "parts" ? "What do they need? ($50 visit + parts)" : "Add-ons"}</p>}
                 <div className="flex flex-wrap gap-2">
                   {ADDONS.filter(([k]) => addonsFor(job).includes(k)).map(([k, n]) => (
                     <button key={k} onClick={() => setAddons((a) => a.includes(k) ? a.filter((x) => x !== k) : [...a, k])} className="h-10 px-3 rounded-full border text-sm font-bold" style={chip(addons.includes(k))}>{n}</button>
