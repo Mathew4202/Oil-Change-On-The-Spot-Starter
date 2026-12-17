@@ -241,7 +241,8 @@ export async function tellNewPrice(id: string, total: number, oldTotal: number |
 export type BookingEdit = { firstName?: string; lastName?: string; phone?: string; email?: string; address?: string; notes?: string;
   car?: { year?: unknown; make?: unknown; model?: unknown; engine?: unknown }; oil?: { grade?: string; litres?: string | number; filter?: string; spec?: string };
   parts?: { cabin?: string; air?: string; wiperDriver?: string; wiperPassenger?: string };
-  removeLines?: number[]; addAddons?: string[]; tell?: boolean };   // price lines they don't want any more (a cabin filter they changed their mind on)
+  removeLines?: number[]; addAddons?: string[]; tell?: boolean;
+  otherJob?: { name: string; part?: string; partPrice: number; labour: number } };   // price lines they don't want any more (a cabin filter they changed their mind on)
 
 /** Everything the edit screen shows for one booking. */
 export async function bookingForEdit(id: string) {
@@ -432,7 +433,50 @@ export async function editBooking(id: string, e: BookingEdit, by: string) {
       if (!r.ok) return r;
     }
   }
+  if (e.otherJob) { const r = await setOtherJob(id, e.otherJob, by); if (!r.ok) return r; }
   return { ok: true as const };
+}
+
+/** A job we don't offer, priced by the owner: the customer's receipt shows the part, the labour and any travel fee.
+ *  The profit is the total less the visit's cost and the part. The part number is kept, so its receipt sets the cost later. */
+export async function setOtherJob(id: string, o: { name: string; part?: string; partPrice: number; labour: number }, by: string) {
+  const r2 = (n: number) => Math.round(n * 100) / 100;
+  const name = String(o.name ?? "").trim().slice(0, 80);
+  const partPrice = r2(Number(o.partPrice) || 0), labour = r2(Number(o.labour) || 0);
+  if (!name) return { ok: false as const, error: "Name the job" };
+  if (!(partPrice >= 0 && partPrice < 20000) || !(labour >= 0 && labour < 20000)) return { ok: false as const, error: "Check the part and labour prices" };
+  if (partPrice + labour <= 0) return { ok: false as const, error: "Type the part or the labour price" };
+  const [b] = await sbGet<{ status: string; starts_at: string; cars: number | null; quote_breakdown: { lines?: { label: string; amount: number }[]; profit?: number | null; [k: string]: unknown } | null;
+    services: Record<string, unknown> | null; vehicles: { year: number | null; make: string | null; model: string | null; engine: string | null } | null }>(
+    `bookings?select=status,starts_at,cars,quote_breakdown,services,vehicles(year,make,model,engine)&id=eq.${enc(id)}`);
+  if (!b) return { ok: false as const, error: "Booking not found" };
+  if (b.status === "done" || b.status === "cancelled") return { ok: false as const, error: "This job is already finished or cancelled" };
+  const rate = Number((await rules()).hst_rate ?? 0.14);
+  const q = b.quote_breakdown;
+  const travel = (q?.lines ?? []).filter((l) => /^(Travel|Mobile service call)/i.test(l.label));
+  const partName = o.part?.trim().slice(0, 40) || "";
+  const lines = [
+    ...(partPrice > 0 ? [{ label: `Part: ${partName || name}`, amount: partPrice }] : []),
+    ...(labour > 0 ? [{ label: `Labour: ${name}`, amount: labour }] : []),
+    ...travel,
+  ];
+  const subtotal = r2(lines.reduce((t, l) => t + Number(l.amount), 0));
+  const hst = r2(subtotal * rate);
+  const total = r2(subtotal + hst);
+  let cost = 0;
+  const v = b.vehicles;
+  if (v?.year && v.make && v.model) {
+    const { buildQuote } = await import("@/lib/os/quote-service");
+    const { quote } = await buildQuote({ year: v.year, make: v.make, model: v.model, engine: v.engine, job: "parts", addons: [], own: null, km: null,
+      cars: b.cars || 1, date: halifaxDate(new Date(b.starts_at)) }).catch(() => ({ quote: null as null | { cost?: number | null } }));
+    cost = Number(quote?.cost ?? 0);
+  }
+  const profit = r2(subtotal - cost - partPrice);
+  const part = o.part ? String(o.part).toUpperCase().replace(/[^A-Z0-9]/g, "") || null : null;
+  const services = { ...(b.services ?? {}), job: "parts", addons: [], otherJob: { name, part, cost: partPrice } };
+  const ok = await sbPatch("bookings", `id=eq.${enc(id)}`, { services, quoted_total: total, quote_breakdown: { ...(q ?? {}), lines, subtotal, hst, total, profit } });
+  if (!ok) return { ok: false as const, error: "Couldn't save the job" };
+  return { ok: true as const, total, profit };
 }
 
 /** Add cars to a visit: `count` more copies of the booked car (car null), or one other car. Each is its own booking, back to

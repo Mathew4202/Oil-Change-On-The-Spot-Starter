@@ -18,6 +18,7 @@ const ADD_CHOICES: [string, string][] = [["oil_change", "Oil change"], ["rotatio
 export default function EditBooking({ bookingId, onClose }: { bookingId: string; onClose: (saved: boolean) => void }) {
   const [d, setD] = useState<Details | null>(null); const [start, setStart] = useState<Details | null>(null);
   const [err, setErr] = useState(""); const [busy, setBusy] = useState(false);
+  const [oj, setOj] = useState({ name: "", part: "", partPrice: "", labour: "" });   // a job we don't offer: its part and labour
   useEffect(() => {
     fetch(`/api/owner/manage?bookingId=${bookingId}`).then((r) => r.json()).then((j) => {
       if (j.error) { setErr(j.error); return; }
@@ -43,6 +44,7 @@ export default function EditBooking({ bookingId, onClose }: { bookingId: string;
     if (partsChanged.length) edit.parts = Object.fromEntries(partsChanged.map((k) => [k, d.parts[k]]));
     if (gone.length) { edit.removeLines = gone; edit.tell = tell; }
     if (adds.length) { edit.addAddons = adds; edit.tell = tell; }
+    if (oj.name.trim() && (Number(oj.partPrice) > 0 || Number(oj.labour) > 0)) edit.otherJob = { name: oj.name.trim(), part: oj.part.trim() || undefined, partPrice: Number(oj.partPrice) || 0, labour: Number(oj.labour) || 0 };
     if (!Object.keys(edit).length) return onClose(false);
     setBusy(true);
     const r = await fetch("/api/owner/manage", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ bookingId, action: "edit", edit }) });
@@ -106,6 +108,14 @@ export default function EditBooking({ bookingId, onClose }: { bookingId: string;
                 {(gone.length > 0 || adds.length > 0) && <label className="flex items-center gap-2 text-sm font-semibold"><input type="checkbox" checked={tell} onChange={(e) => setTell(e.target.checked)} className="w-5 h-5" />Text them the new price</label>}
               </div>
             )}
+            <p className="text-sm font-bold mt-1" style={{ color: NAVY }}>Other job (a job we don&apos;t offer)</p>
+            <label className={lbl}>What&apos;s the job?<input id="eb-otherjob" value={oj.name} onChange={(e) => setOj({ ...oj, name: e.target.value })} placeholder="e.g. Wiper blades, brake pads" className={field} style={{ borderColor: LINE }} /></label>
+            <div className="grid grid-cols-2 gap-2">
+              <label className={lbl}>Part<input value={oj.part} onChange={(e) => setOj({ ...oj, part: e.target.value.toUpperCase() })} placeholder="Part number (optional)" className={field} style={{ borderColor: LINE }} /></label>
+              <label className={lbl}>Part price<input value={oj.partPrice} onChange={(e) => setOj({ ...oj, partPrice: e.target.value.replace(/[^0-9.]/g, "") })} inputMode="decimal" placeholder="$ before HST" className={field} style={{ borderColor: LINE }} /></label>
+              <label className={lbl}>Labour<input value={oj.labour} onChange={(e) => setOj({ ...oj, labour: e.target.value.replace(/[^0-9.]/g, "") })} inputMode="decimal" placeholder="$ before HST" className={field} style={{ borderColor: LINE }} /></label>
+            </div>
+            <p className="text-xs text-[#4a5878]">Saved as the booking&apos;s price: the part, the labour and the travel fee. The receipt shows each one.</p>
             <label className={lbl}>Address we&apos;re going to<input id="eb-address" value={d.address} onChange={(e) => set("address", e.target.value)} className={field} style={{ borderColor: LINE }} /></label>
             {d.hasCustomer && (
               <>
