@@ -54,7 +54,7 @@ export default function NewBooking({ date: initialDate, onClose, customer: prese
   const [cars, setCars] = useState(1);
   // Job
   const [job, setJob] = useState<JobKind>("oil_change");
-  const [otherOn, setOtherOn] = useState(false); const [otherName, setOtherName] = useState("");   // a job we don't offer: named here, priced in Special price
+  const [otherOn, setOtherOn] = useState(false); const [otherName, setOtherName] = useState(""); const [otherPart, setOtherPart] = useState("");   // a job we don't offer: named here, priced in Special price
   const [season, setSeason] = useState<string | null>(null);
   const [addons, setAddons] = useState<string[]>([]);
   const [own, setOwn] = useState<"" | "both" | "oil" | "filter">("");
@@ -200,7 +200,7 @@ export default function NewBooking({ date: initialDate, onClose, customer: prese
       body: JSON.stringify({
         firstName: first.trim(), lastName: last.trim(), phone, address: address.trim(), ...(email.trim() ? { email: email.trim() } : {}), ...(place?.placeId ? { placeId: place.placeId } : {}),
         car: { year: Number(year), make: make.trim(), model: model.trim(), ...(engine.trim() && engine !== "unsure" ? { engine: engine.trim() } : {}) },
-        job, addons: keepAddons(job, addons), own: job === "oil_change" || job === "seasonal" ? own || null : null, start: startIso, cars, payMode, notes: [otherOn ? `Job: ${otherName.trim()}` : null, notes.trim()].filter(Boolean).join(" · ") || undefined, ...(referredBy.trim() ? { referredBy: referredBy.trim().slice(0, 80) } : {}),
+        job, addons: otherOn ? [] : keepAddons(job, addons), own: job === "oil_change" || job === "seasonal" ? own || null : null, start: startIso, cars, payMode, notes: [otherOn ? `Job: ${otherName.trim()}` : null, notes.trim()].filter(Boolean).join(" · ") || undefined, ...(otherOn ? { otherJob: otherName.trim(), ...(otherPart.trim() ? { otherPart: otherPart.trim() } : {}) } : {}), ...(referredBy.trim() ? { referredBy: referredBy.trim().slice(0, 80) } : {}),
         priceOverride: !family && special.trim() ? Number(special) : null, ...(family ? { family: true } : {}),
         ...(more.length ? { moreCars: more.map((x) => ({ car: { year: Number(x.year), make: x.make, model: x.model, ...(x.engine && x.engine !== "unsure" ? { engine: x.engine } : {}) }, job: x.job, addons: extraAddons(x),
           own: null, ...(x.vin && x.vin.length === 17 ? { vin: x.vin } : {}), ...(x.job === "diagnostic" && x.problem.trim() ? { notes: `Problem: ${x.problem.trim()}` } : {}) })) } : {}),
@@ -309,6 +309,7 @@ export default function NewBooking({ date: initialDate, onClose, customer: prese
             {otherOn && (
               <div className="flex flex-col gap-2">
                 <input value={otherName} onChange={(e) => setOtherName(e.target.value)} placeholder="What's the job? (e.g. brake pads front)" className={field} />
+                <input value={otherPart} onChange={(e) => setOtherPart(e.target.value.toUpperCase())} placeholder="Part number, if you have it (the receipt sets the profit)" className={field} />
                 <p className="text-sm text-[#4a5878]">Type the price for this job in Special price below. The visit fee is not added.</p>
               </div>
             )}
@@ -318,7 +319,7 @@ export default function NewBooking({ date: initialDate, onClose, customer: prese
             {job === "diagnostic" && <p className="text-sm text-[#4a5878]">$100 to find the problem. Any repair is quoted after.</p>}
             {job === "tires" && <p className="text-sm text-[#4a5878]">Tires already on rims: sedan ${TIRE_CHANGE.Sedan}, SUV ${TIRE_CHANGE["SUV/Crossover"]}, large SUV ${TIRE_CHANGE["Large SUV"]}, truck ${TIRE_CHANGE.Truck}, sports car ${TIRE_CHANGE["Sports Car"]}.</p>}
             {job === "rotation" && <p className="text-sm text-[#4a5878]">Tire rotation: ${ROTATION.Sedan}.</p>}
-            {(
+            {!otherOn && (
               <>
                 {!otherOn && <p className="text-sm font-semibold">{job === "parts" ? "What do they need? ($50 visit + parts)" : "Add-ons"}</p>}
                 <div className="flex flex-wrap gap-2">

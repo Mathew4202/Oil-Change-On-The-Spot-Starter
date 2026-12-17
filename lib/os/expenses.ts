@@ -58,6 +58,22 @@ export async function saveExpense(scanIn: Scan, photoPath: string | null, owner:
   });
   if (!exp.ok) return { ok: false as const, error: `Couldn't save: ${JSON.stringify(exp.error).slice(0, 200)}` };
 
+  // a part bought for an "Other job" (typed on the booking): its price before HST is that job's part cost, so the profit is right
+  for (const it of scan.items) {
+    const pn = (it.partNumber ?? "").toUpperCase().replace(/[^A-Z0-9]/g, "");
+    if (!pn || !(it.lineTotal > 0)) continue;
+    const rows = await sbGet<{ id: string; quote_breakdown: { profit?: number | null } | null; services: { otherJob?: { cost?: number | null } } | null }>(
+      `bookings?select=id,quote_breakdown,services&services->otherJob->>part=eq.${enc(pn)}&status=in.(requested,confirmed,in_progress)&limit=5`).catch(() => []);
+    for (const r of rows) {
+      const was = Number(r.services?.otherJob?.cost ?? 0);
+      const profit = r.quote_breakdown?.profit;
+      await sbPatch("bookings", `id=eq.${enc(r.id)}`, {
+        services: { ...(r.services ?? {}), otherJob: { ...(r.services?.otherJob ?? {}), cost: it.lineTotal } },
+        ...(profit != null ? { quote_breakdown: { ...r.quote_breakdown, profit: Math.round((Number(profit) - (it.lineTotal - was)) * 100) / 100 } } : {}),
+      }).catch(() => null);
+    }
+  }
+
   const stock: string[] = [], prices: string[] = [], unknown: { part: string; category: string }[] = [];
   const { carPartNumbers, loadLinks, sameParts } = await import("@/lib/os/part-alias");
   const links = await loadLinks();

@@ -34,6 +34,8 @@ export const BookingBody = z.object({
   cars: z.number().int().min(1).max(5).optional().default(1),
   payMode: z.enum(["online", "after"]).default("after"),
   notes: z.string().max(1000).optional(),
+  otherJob: z.string().trim().max(80).optional(),   // a job we don't offer (owner books it with a price): its name
+  otherPart: z.string().trim().max(40).optional(),  // the part for that job, so its receipt sets the profit
   km: z.number().min(0).max(300).optional(),
   placeId: z.string().max(300).optional(),    // picked from the address suggestions
   agreeTerms: z.boolean().optional(),          // website: cancellation (and diagnostic) terms ticked
@@ -161,7 +163,8 @@ async function createOne(b: BookingInput, opts: Opts & {
     return { ok: false, status: 400, error: "The seasonal package is only offered at the start of winter and summer. Book an oil change or a tire change instead." };
   }
   if (b.job === "diagnostic" || b.job === "tires" || b.job === "rotation") b = { ...b, addons: [] };
-  if (!needsSomething(b)) return { ok: false, status: 400, error: "Pick at least one part for a parts visit." };
+  const otherOk = !!b.otherJob && opts.priceOverride != null && opts.priceOverride > 0;   // other job: the typed price is the charge
+  if (!needsSomething(b) && !otherOk) return { ok: false, status: 400, error: "Pick at least one part for a parts visit." };
   const withOil = b.job === "oil_change" || b.job === "seasonal";
   // Travel: worked out here from the address, never trusted from the browser. Without a maps key it falls back to what was sent.
   const dist = mapsReady() ? await drivingDistance(b.placeId ? { placeId: b.placeId } : { address: b.address }).catch(() => null) : null;
@@ -283,7 +286,8 @@ async function createOne(b: BookingInput, opts: Opts & {
     customer_id: customer.id, vehicle_id: vehicle.id, starts_at: slotStart, ends_at: slotEnd, address: b.address,
     distance_km: km, status: "confirmed", pay_mode: opts.fleetAccountId ? "fleet_invoice" : opts.bookedBy ? b.payMode : "after",   // website: becomes "online" only once Converge confirms the payment
     quoted_total: quote.total, quote_breakdown: quote, cars: b.cars,
-    services: { job: b.job, addons: b.addons, own: withOil ? b.own ?? null : null, bookedBy: opts.bookedBy ?? null, ...(vin ? { vin, vinCar } : {}), ...(b.agreeTerms ? { termsAgreedAt: new Date().toISOString() } : {}) }, needs_review: [...quote.needsReview, ...(noDistance ? ["Address not found on the map: check it, and add a travel fee if it's past 30 km"] : []),
+    services: { job: b.job, addons: b.addons, own: withOil ? b.own ?? null : null, bookedBy: opts.bookedBy ?? null,
+      ...(b.otherJob ? { otherJob: { name: b.otherJob, part: b.otherPart ? b.otherPart.toUpperCase().replace(/[^A-Z0-9]/g, "") || null : null, cost: null } } : {}), ...(vin ? { vin, vinCar } : {}), ...(b.agreeTerms ? { termsAgreedAt: new Date().toISOString() } : {}) }, needs_review: [...quote.needsReview, ...(noDistance ? ["Address not found on the map: check it, and add a travel fee if it's past 30 km"] : []),
       ...(b.photos?.length && !vin ? ["Customer sent a VIN photo we couldn't read: look at it before you go"] : []),
       ...(vin && !sameCar ? [`VIN says ${vinCar}, but they booked a ${b.car.year} ${b.car.make} ${b.car.model}: check which car it is`] : [])],
     photo_paths: b.photos?.length ? b.photos : null,
