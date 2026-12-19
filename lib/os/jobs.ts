@@ -79,7 +79,7 @@ export async function startJob(bookingId: string) {
 }
 
 /** Undo a start that was tapped by mistake: the visit goes back to booked (so it can be moved). Only while nothing is finished. */
-/** We're ahead of the book: the visits running at that time end then, so the time after them (and the drive) opens up for booking.
+/** We're ahead of the book: spots open from that time today. Visits still in progress are not changed.
  *  `from` is the time the owner sets (Halifax, "HH:MM" on `date`); it defaults to now. */
 export async function aheadNow(date: string, from?: string | null) {
   const { halifaxToDate } = await import("@/lib/os/slots");
@@ -88,12 +88,10 @@ export async function aheadNow(date: string, from?: string | null) {
   const mins = Number(m[1]) * 60 + Number(m[2]);
   const at = halifaxToDate(date, mins);
   if (Number.isNaN(at.getTime())) return false;
-  const iso = at.toISOString();
   // the day's open-from time: spots open from it (blocked times and booked visits still count)
+  // bookings still in progress are left exactly as they are
   const saved = await sbInsert("app_secrets", { key: `ahead:${date}`, value: { from: from!.trim() } }, { upsertOn: "key" });
-  // a visit running at that time ends then, so the time after it can be booked
-  const ended = await sbPatch("bookings", `status=eq.in_progress&starts_at=lt.${enc(iso)}&ends_at=gt.${enc(iso)}`, { ends_at: iso });
-  return saved.ok && ended;
+  return saved.ok;
 }
 
 export async function unstartJob(bookingId: string) {
