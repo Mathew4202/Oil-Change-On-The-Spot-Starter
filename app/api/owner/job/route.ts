@@ -48,7 +48,7 @@ export async function POST(req: NextRequest) {
   try {
     if (body.action === "start") return NextResponse.json({ ok: await startJob(id) });
     if (body.action === "unstart") return NextResponse.json({ ok: await unstartJob(id) });
-    if (body.action === "ahead") return NextResponse.json({ ok: await aheadNow() });
+    if (body.action === "ahead") return NextResponse.json({ ok: await aheadNow(String(body.date ?? ""), body.from ?? null) });
     if (body.action === "draft") {   // the job form as it's being filled in: saved so any device picks it up
       const draft = body.draft && typeof body.draft === "object" ? body.draft : null;
       if (!draft || JSON.stringify(draft).length > 20000) return NextResponse.json({ error: "bad draft" }, { status: 400 });

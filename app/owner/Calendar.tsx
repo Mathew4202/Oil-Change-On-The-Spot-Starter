@@ -197,13 +197,15 @@ export default function Calendar({ owner, initialDate, bookFor }: { owner: strin
 
         {day && date === today && (
           <button onClick={async () => {
-            // we're ahead of the book: the visits running now end now, so the spots after them open up for customers
-            if (!window.confirm("We're ahead? The visits running now end now, and the time after them opens up for booking.")) return;
-            const r = await fetch("/api/owner/job", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "ahead" }) });
+            // we're ahead of the book: pick the time we're free from; the visits running then end there, so the spots after open up
+            const from = window.prompt("Open the spots from what time? (24h, e.g. 14:00)", new Date().toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", timeZone: TZ }));
+            if (!from) return;
+            if (!/^\d{1,2}:\d{2}$/.test(from.trim())) { window.alert("Type the time like 14:00"); return; }
+            const r = await fetch("/api/owner/job", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "ahead", date, from: from.trim() }) });
             const d = await r.json().catch(() => ({}));
             if (!r.ok || !d.ok) { window.alert("Couldn't open the spots. Try again."); return; }
             load(date);
-          }} className="h-11 rounded-xl border-2 font-extrabold text-sm" style={{ borderColor: GOLD, color: NAVY, background: "#fff6dd" }}>We&apos;re ahead: open the spots after now</button>
+          }} className="h-11 rounded-xl border-2 font-extrabold text-sm" style={{ borderColor: GOLD, color: NAVY, background: "#fff6dd" }}>We&apos;re ahead: open spots from a time</button>
         )}
 
         {day && (day.cancelled?.length ?? 0) > 0 && (
