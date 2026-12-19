@@ -175,11 +175,14 @@ async function createOne(b: BookingInput, opts: Opts & {
   if (opts.priceOverride != null && opts.priceOverride >= 0) {
     const r2 = (x: number) => Math.round(x * 100) / 100;
     const sub = r2(opts.priceOverride);
-    quote.lines = [{ label: opts.fleetAccountId ? (quote.lines[0]?.label ?? "Oil change").replace(/^(Full synthetic oil change|Diesel oil change)/, "$1, fleet price") : `Special price (normally $${quote.subtotal.toFixed(2)})`, amount: sub }];
-    quote.subtotal = sub;
-    quote.hst = r2(sub * Number(rules.hst_rate ?? 0.14));
-    quote.total = r2(sub + quote.hst);
-    if (quote.cost != null) quote.profit = r2(sub - quote.cost);
+    // the travel fee is still charged on top of the typed price
+    const travel = quote.lines.filter((l) => /^(Travel|Mobile service call)/i.test(l.label));
+    const travelAmt = r2(travel.reduce((t, l) => t + Number(l.amount), 0));
+    quote.lines = [{ label: opts.fleetAccountId ? (quote.lines[0]?.label ?? "Oil change").replace(/^(Full synthetic oil change|Diesel oil change)/, "$1, fleet price") : `Special price (normally $${quote.subtotal.toFixed(2)})`, amount: sub }, ...travel];
+    quote.subtotal = r2(sub + travelAmt);
+    quote.hst = r2(quote.subtotal * Number(rules.hst_rate ?? 0.14));
+    quote.total = r2(quote.subtotal + quote.hst);
+    if (quote.cost != null) quote.profit = r2(sub + travelAmt - quote.cost);
   }
 
   // 2) Time: customers must pick an open slot; owners can pick any time that isn't taken

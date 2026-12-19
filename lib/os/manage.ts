@@ -453,27 +453,23 @@ export async function setOtherJob(id: string, o: { name: string; part?: string; 
   if (b.status === "done" || b.status === "cancelled") return { ok: false as const, error: "This job is already finished or cancelled" };
   const rate = Number((await rules()).hst_rate ?? 0.14);
   const q = b.quote_breakdown;
-  const travel = (q?.lines ?? []).filter((l) => /^(Travel|Mobile service call)/i.test(l.label));
+  // keeps everything else on the booking (travel, add-ons, other lines); only the part and labour lines of an earlier other job are replaced
+  const kept = (q?.lines ?? []).filter((l) => !/^(Part: |Labour: )/.test(l.label));
   const partName = o.part?.trim().slice(0, 40) || "";
   const lines = [
+    ...kept,
     ...(partPrice > 0 ? [{ label: `Part: ${partName || name}`, amount: partPrice }] : []),
     ...(labour > 0 ? [{ label: `Labour: ${name}`, amount: labour }] : []),
-    ...travel,
   ];
   const subtotal = r2(lines.reduce((t, l) => t + Number(l.amount), 0));
+  const oldPart = Number((b.services?.otherJob as { cost?: number | null } | undefined)?.cost ?? 0);
+  const oldSub = Number(q?.subtotal ?? 0);
   const hst = r2(subtotal * rate);
   const total = r2(subtotal + hst);
-  let cost = 0;
-  const v = b.vehicles;
-  if (v?.year && v.make && v.model) {
-    const { buildQuote } = await import("@/lib/os/quote-service");
-    const { quote } = await buildQuote({ year: v.year, make: v.make, model: v.model, engine: v.engine, job: "parts", addons: [], own: null, km: null,
-      cars: b.cars || 1, date: halifaxDate(new Date(b.starts_at)) }).catch(() => ({ quote: null as null | { cost?: number | null } }));
-    cost = Number(quote?.cost ?? 0);
-  }
-  const profit = r2(subtotal - cost - partPrice);
+  // the profit moves by what changed: the price, less the change in the part's cost
+  const profit = q?.profit == null ? null : r2(Number(q.profit) + (subtotal - oldSub) - (partPrice - oldPart));
   const part = o.part ? String(o.part).toUpperCase().replace(/[^A-Z0-9]/g, "") || null : null;
-  const services = { ...(b.services ?? {}), job: "parts", addons: [], otherJob: { name, part, cost: partPrice } };
+  const services = { ...(b.services ?? {}), otherJob: { name, part, cost: partPrice } };
   const ok = await sbPatch("bookings", `id=eq.${enc(id)}`, { services, quoted_total: total, quote_breakdown: { ...(q ?? {}), lines, subtotal, hst, total, profit } });
   if (!ok) return { ok: false as const, error: "Couldn't save the job" };
   return { ok: true as const, total, profit };

@@ -51,7 +51,8 @@ const norm = (a: string) => a.toLowerCase().replace(/[.,#]/g, " ").replace(/\s+/
 
 /** Driving km from whichever start point is closer. Cached by place / address. null = couldn't work it out. */
 export async function drivingDistance(to: { placeId?: string | null; address?: string | null }): Promise<Distance | null> {
-  const cacheKey = to.placeId ? `place:${to.placeId}` : to.address ? `addr:${norm(to.address)}` : "";
+  // farthest from our starting points (not the closest); "far:" keeps older closest-distance cache entries out
+  const cacheKey = to.placeId ? `far:place:${to.placeId}` : to.address ? `far:addr:${norm(to.address)}` : "";
   if (!cacheKey) return null;
   try {
     const [hit] = await sbGet<{ km: number; minutes: number; from_base: string; address: string | null }>(`travel_cache?select=km,minutes,from_base,address&key=eq.${enc(cacheKey)}`);
@@ -69,7 +70,7 @@ export async function drivingDistance(to: { placeId?: string | null; address?: s
   if (!res.ok) return null;
   const rows = (await res.json().catch(() => [])) as { originIndex?: number; distanceMeters?: number; duration?: string; condition?: string }[];
   const best = (Array.isArray(rows) ? rows : []).filter((r) => r.condition === "ROUTE_EXISTS" && typeof r.distanceMeters === "number")
-    .sort((a, b) => a.distanceMeters! - b.distanceMeters!)[0];
+    .sort((a, b) => b.distanceMeters! - a.distanceMeters!)[0];
   if (!best) return null;
   const d: Distance = { km: Math.round(best.distanceMeters! / 100) / 10, minutes: Math.round(parseFloat(best.duration || "0") / 60),
     from: starts[best.originIndex ?? 0], address: to.address ?? null };

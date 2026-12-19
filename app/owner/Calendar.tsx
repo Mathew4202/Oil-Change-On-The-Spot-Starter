@@ -195,6 +195,17 @@ export default function Calendar({ owner, initialDate, bookFor }: { owner: strin
         <PushToggle compact />
         {!day && !error && <p className="text-center text-[#4a5878] py-10">Loading…</p>}
 
+        {day && date === today && (
+          <button onClick={async () => {
+            // we're ahead of the book: the visits running now end now, so the spots after them open up for customers
+            if (!window.confirm("We're ahead? The visits running now end now, and the time after them opens up for booking.")) return;
+            const r = await fetch("/api/owner/job", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "ahead" }) });
+            const d = await r.json().catch(() => ({}));
+            if (!r.ok || !d.ok) { window.alert("Couldn't open the spots. Try again."); return; }
+            load(date);
+          }} className="h-11 rounded-xl border-2 font-extrabold text-sm" style={{ borderColor: GOLD, color: NAVY, background: "#fff6dd" }}>We&apos;re ahead: open the spots after now</button>
+        )}
+
         {day && (day.cancelled?.length ?? 0) > 0 && (
           <div className="rounded-xl border border-[#c8d0e0] p-3 text-sm bg-white">
             <p className="font-extrabold text-[#4a5878]">Cancelled ({day.cancelled!.length})</p>

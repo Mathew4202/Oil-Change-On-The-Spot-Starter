@@ -79,6 +79,12 @@ export async function startJob(bookingId: string) {
 }
 
 /** Undo a start that was tapped by mistake: the visit goes back to booked (so it can be moved). Only while nothing is finished. */
+/** We're ahead of the book: the visits running now end now, so the time after them (and the drive) opens up for booking. */
+export async function aheadNow() {
+  const now = new Date().toISOString();
+  return sbPatch("bookings", `status=eq.in_progress&starts_at=lt.${enc(now)}&ends_at=gt.${enc(now)}`, { ends_at: now });
+}
+
 export async function unstartJob(bookingId: string) {
   const ids = [bookingId, ...(await visitGroup(bookingId).catch(() => [] as VisitCar[])).filter((c) => c.bookingId !== bookingId && c.status === "in_progress").map((c) => c.bookingId)];
   return sbPatch("bookings", `id=in.(${ids.map(enc).join(",")})&status=eq.in_progress`, { status: "confirmed", started_at: null });
