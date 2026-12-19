@@ -53,6 +53,7 @@ const ADDON_WORD: Record<string, string> = { cabin_filter: "cabin filter", engin
 export default function Calendar({ owner, initialDate, bookFor }: { owner: string; initialDate?: string; bookFor?: string }) {
   const { can } = useRole();
   const [date, setDate] = useState(initialDate ?? todayStr());
+  const [ahead, setAhead] = useState<string | null>(null);   // "We're ahead": the time picked, null when closed
   const [oilMsg, setOilMsg] = useState<Record<string, string>>({});
   async function lookUpOil(id: string) {
     setOilMsg((m) => ({ ...m, [id]: "Looking it up…" }));
@@ -195,17 +196,27 @@ export default function Calendar({ owner, initialDate, bookFor }: { owner: strin
         <PushToggle compact />
         {!day && !error && <p className="text-center text-[#4a5878] py-10">Loading…</p>}
 
-        {day && date === today && (
-          <button onClick={async () => {
-            // we're ahead of the book: pick the time we're free from; the visits running then end there, so the spots after open up
-            const from = window.prompt("Open the spots from what time? (24h, e.g. 14:00)", new Date().toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", timeZone: TZ }));
-            if (!from) return;
-            if (!/^\d{1,2}:\d{2}$/.test(from.trim())) { window.alert("Type the time like 14:00"); return; }
-            const r = await fetch("/api/owner/job", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "ahead", date, from: from.trim() }) });
-            const d = await r.json().catch(() => ({}));
-            if (!r.ok || !d.ok) { window.alert("Couldn't open the spots. Try again."); return; }
-            load(date);
-          }} className="h-11 rounded-xl border-2 font-extrabold text-sm" style={{ borderColor: GOLD, color: NAVY, background: "#fff6dd" }}>We&apos;re ahead: open spots from a time</button>
+        {day && date === today && ahead === null && (
+          <button onClick={() => setAhead(new Date().toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", timeZone: TZ }))}
+            className="h-11 rounded-xl border-2 font-extrabold text-sm" style={{ borderColor: GOLD, color: NAVY, background: "#fff6dd" }}>We&apos;re ahead: open spots from a time</button>
+        )}
+        {day && date === today && ahead !== null && (
+          <div className="rounded-xl border-2 p-3 bg-white flex flex-col gap-2" style={{ borderColor: GOLD }}>
+            <p className="font-extrabold text-sm" style={{ color: NAVY }}>We&apos;re free from:</p>
+            <input type="time" value={ahead} onChange={(e) => setAhead(e.target.value)} className="h-12 w-full rounded-lg border px-3 text-lg font-bold" style={{ color: NAVY }} />
+            <p className="text-xs" style={{ color: INK }}>Spots open from this time to the end of the day. Anything we've blocked stays closed.</p>
+            <div className="grid grid-cols-2 gap-2">
+              <button onClick={() => setAhead(null)} className="h-11 rounded-lg border font-bold" style={{ color: NAVY }}>Cancel</button>
+              <button onClick={async () => {
+                if (!ahead) return;
+                const r = await fetch("/api/owner/job", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "ahead", date, from: ahead }) });
+                const d = await r.json().catch(() => ({}));
+                if (!r.ok || !d.ok) { window.alert("Couldn't open the spots. Try again."); return; }
+                setAhead(null);
+                load(date);
+              }} className="h-11 rounded-lg font-extrabold" style={{ background: GOLD, color: NAVY }}>Open spots from {ahead}</button>
+            </div>
+          </div>
         )}
 
         {day && (day.cancelled?.length ?? 0) > 0 && (

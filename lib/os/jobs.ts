@@ -84,10 +84,16 @@ export async function startJob(bookingId: string) {
 export async function aheadNow(date: string, from?: string | null) {
   const { halifaxToDate } = await import("@/lib/os/slots");
   const m = from ? /^(\d{1,2}):(\d{2})$/.exec(from) : null;
-  const at = m ? halifaxToDate(date, Number(m[1]) * 60 + Number(m[2])) : new Date();
+  if (!m || !/^\d{4}-\d{2}-\d{2}$/.test(date)) return false;
+  const mins = Number(m[1]) * 60 + Number(m[2]);
+  const at = halifaxToDate(date, mins);
   if (Number.isNaN(at.getTime())) return false;
   const iso = at.toISOString();
-  return sbPatch("bookings", `status=eq.in_progress&starts_at=lt.${enc(iso)}&ends_at=gt.${enc(iso)}`, { ends_at: iso });
+  // the day's open-from time: spots open from it (blocked times and booked visits still count)
+  const saved = await sbInsert("app_secrets", { key: `ahead:${date}`, value: { from: from!.trim() } }, { upsertOn: "key" });
+  // a visit running at that time ends then, so the time after it can be booked
+  const ended = await sbPatch("bookings", `status=eq.in_progress&starts_at=lt.${enc(iso)}&ends_at=gt.${enc(iso)}`, { ends_at: iso });
+  return saved.ok && ended;
 }
 
 export async function unstartJob(bookingId: string) {

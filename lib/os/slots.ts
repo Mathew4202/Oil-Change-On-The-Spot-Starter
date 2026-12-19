@@ -90,6 +90,7 @@ export function slotsForDay(opts: {
   needsPartsRun?: boolean;          // true if the filter is not in stock
   cars?: number;                    // a booking for 2 cars takes 2 x jobMinutes
   at?: Pt | null;                   // where the new job is: the drive to and from each visit next to it must fit too
+  openFrom?: Date | null;          // we're ahead: no spots before this time today (blocked time and visits still count)
   rules?: SlotRules;
 }): DayResult {
   const rules = opts.rules ?? DEFAULT_SLOT_RULES;
@@ -115,6 +116,7 @@ export function slotsForDay(opts: {
     const start = halifaxToDate(date, t);
     const end = new Date(start.getTime() + length * 60000);
     if (start.getTime() < earliest) continue;
+    if (opts.openFrom && start.getTime() < opts.openFrom.getTime()) continue;
     // a visit before or after needs its drive time as well (none when a place is unknown)
     const clash = opts.busy.some((b) => start.getTime() < b.end.getTime() + driveMin(b.pt, opts.at) * 60000
       && end.getTime() + driveMin(opts.at, b.pt) * 60000 > b.start.getTime());

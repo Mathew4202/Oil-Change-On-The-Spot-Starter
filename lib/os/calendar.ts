@@ -1,6 +1,6 @@
 // Loads hours, bookings, time off and holidays, then asks slots.ts what is free.
 export { jobMinutes } from "./job-minutes";
-import { sbGet } from "@/lib/os/db";
+import { sbGet, enc } from "@/lib/os/db";
 import { DEFAULT_WINDOWS, type SeasonWindow } from "@/lib/os/seasons";
 import { slotsForDay, halifaxToDate, driveMin, DEFAULT_SLOT_RULES, type Hours, type Busy } from "@/lib/os/slots";
 import { geocode } from "@/lib/os/geo";
@@ -43,8 +43,12 @@ async function dayBusy(date: string, opts: DayOpts) {
 
 export async function dayAvailability(date: string, opts: DayOpts = {}) {
   const { h, r, busy, closed, at } = await dayBusy(date, opts);
+  // we're ahead: the owner's open-from time for this day (set on the calendar)
+  const [mk] = await sbGet<{ value: { from?: string } | null }>(`app_secrets?select=value&key=eq.${enc(`ahead:${date}`)}`).catch(() => []);
+  const fm = mk?.value?.from ? /^(\d{1,2}):(\d{2})$/.exec(mk.value.from) : null;
+  const openFrom = fm ? halifaxToDate(date, Number(fm[1]) * 60 + Number(fm[2])) : null;
   return slotsForDay({
-    date, now: opts.now ?? new Date(), hours: h.length ? h : undefined, busy, at,
+    date, now: opts.now ?? new Date(), hours: h.length ? h : undefined, busy, at, openFrom,
     partsClosedDates: closed.map((c) => c.day), needsPartsRun: !opts.filterInStock, cars: opts.cars,
     rules: {
       jobMinutes: opts.minutes ?? r.job_minutes ?? DEFAULT_SLOT_RULES.jobMinutes,
