@@ -43,12 +43,13 @@ export async function POST(req: NextRequest) {
   const owner = currentOwner();
   if (!owner) return NextResponse.json({ error: "Please sign in" }, { status: 401 });
   const body = await req.json().catch(() => ({}));
+  // "we're ahead" is about the day, not one visit: no booking id
+  if (body.action === "ahead") return NextResponse.json({ ok: await aheadNow(String(body.date ?? ""), body.from ?? null) });
   const id = String(body.bookingId || "");
   if (!/^[0-9a-f-]{36}$/i.test(id)) return NextResponse.json({ error: "bad id" }, { status: 400 });
   try {
     if (body.action === "start") return NextResponse.json({ ok: await startJob(id) });
     if (body.action === "unstart") return NextResponse.json({ ok: await unstartJob(id) });
-    if (body.action === "ahead") return NextResponse.json({ ok: await aheadNow(String(body.date ?? ""), body.from ?? null) });
     if (body.action === "draft") {   // the job form as it's being filled in: saved so any device picks it up
       const draft = body.draft && typeof body.draft === "object" ? body.draft : null;
       if (!draft || JSON.stringify(draft).length > 20000) return NextResponse.json({ error: "bad draft" }, { status: 400 });
