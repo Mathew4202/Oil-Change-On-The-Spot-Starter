@@ -163,7 +163,7 @@ async function repriceMoved(ids: string[]) {
     `bookings?select=id,starts_at,cars,pay_mode,services,quote_breakdown&id=in.(${ids.join(",")})`).catch(() => []);
   for (const b of rows) {
     if (b.pay_mode === "fleet_invoice") continue;
-    if (b.quote_breakdown?.family) continue;   // family price: the parts at our cost, profit 0; a move doesn't reprice it
+    if ((b.quote_breakdown as { family?: unknown } | null)?.family) continue;   // family price: the parts at our cost, profit 0; a move doesn't reprice it
     const q = repriceForDate(b.quote_breakdown, halifaxDate(new Date(b.starts_at)), b.services?.job, b.cars || 1, r, Number(r.hst_rate ?? 0.14));
     if (q) await sbPatch("bookings", `id=eq.${b.id}`, { quote_breakdown: q, quoted_total: q.total }).catch(() => null);
   }
