@@ -1,9 +1,9 @@
-// Owners: POST {bookingId, action: "cancel"|"move"|"price"|"edit", start?, reason?, tellCustomer?, price? (before HST), edit?}
+// Owners: POST {bookingId, action: "cancel"|"cancelFee"|"move"|"price"|"edit", start?, reason?, tellCustomer?, price? (before HST), edit?}
 // GET ?bookingId= → the details the edit screen fills in
 import { NextRequest, NextResponse } from "next/server";
 import { familyPrice, setFamilyPrice } from "@/lib/os/family-price";
 import { currentOwner } from "@/lib/os/auth";
-import { bookingById, cancelBooking, moveBooking, setPrice, editBooking, bookingForEdit, addCarsToVisit, removeCarFromVisit } from "@/lib/os/manage";
+import { bookingById, cancelBooking, setCancelFee, moveBooking, setPrice, editBooking, bookingForEdit, addCarsToVisit, removeCarFromVisit } from "@/lib/os/manage";
 
 export const dynamic = "force-dynamic";
 
@@ -22,7 +22,8 @@ export async function POST(req: NextRequest) {
   if (!/^[0-9a-f-]{36}$/i.test(String(bookingId || ""))) return NextResponse.json({ error: "bad id" }, { status: 400 });
   const b = await bookingById(bookingId);
   if (!b) return NextResponse.json({ error: "Booking not found" }, { status: 404 });
-  const r = action === "cancel" ? await cancelBooking(b, owner, String(reason || "").slice(0, 200), { chargeFee: chargeFee === true })
+  const r = action === "cancel" ? await cancelBooking(b, owner, String(reason || "").slice(0, 200), { chargeFee: typeof chargeFee === "number" ? chargeFee : chargeFee === true })
+    : action === "cancelFee" ? await setCancelFee(b.id, Number(price))
     : action === "move" ? await moveBooking(b, String(start || ""), owner)
     : action === "familyPreview" ? await familyPrice(b.id)
     : action === "family" ? await setFamilyPrice(b.id, owner, on !== false, tell === true)

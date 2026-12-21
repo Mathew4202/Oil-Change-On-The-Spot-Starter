@@ -67,17 +67,35 @@ async function chargeCancelFee(b: ManagedBooking) {
   return { fee, total, token };
 }
 
-export async function cancelBooking(b: ManagedBooking, by: "customer" | string, reason?: string, opts: { chargeFee?: boolean } = {}) {
+/** A cancellation amount the owner typed in on site (e.g. $50 for a wasted trip): it was paid in person, so it is recorded as paid. */
+const onSiteAmount = (v: unknown) => (typeof v === "number" && Number.isFinite(v) && v > 0 ? Math.min(Math.round(v * 100) / 100, 1000) : null);
+
+export async function cancelBooking(b: ManagedBooking, by: "customer" | string, reason?: string, opts: { chargeFee?: boolean | number } = {}) {
   if (!["confirmed", "requested", "in_progress"].includes(b.status)) return { ok: false, error: "This booking can't be cancelled anymore." };
   const sameDay = isSameDay(b);
-  await sbPatch("bookings", `id=eq.${b.id}`, { status: "cancelled", cancelled_at: new Date().toISOString(), cancel_reason: `${by}: ${reason || "no reason given"}`.slice(0, 300),
-    ...(sameDay && by !== "customer" && !opts.chargeFee ? { cancel_fee_waived: true } : {}) });
+  const onSite = by !== "customer" ? onSiteAmount(opts.chargeFee) : null;
+  const now = new Date().toISOString();
+  await sbPatch("bookings", `id=eq.${b.id}`, { status: "cancelled", cancelled_at: now, cancel_reason: `${by}: ${reason || "no reason given"}`.slice(0, 300),
+    ...(onSite ? { cancel_fee: onSite, cancel_fee_waived: false, paid_at: now } : {}),
+    ...(!onSite && sameDay && by !== "customer" && !opts.chargeFee ? { cancel_fee_waived: true } : {}) });
   await releaseCredits(b.id);   // a referral credit used on it goes back on their account
-  const fee = sameDay && by !== "customer" && opts.chargeFee ? await chargeCancelFee(b) : null;
+  const fee = !onSite && sameDay && by !== "customer" && opts.chargeFee === true ? await chargeCancelFee(b) : null;
   await tellOwners(b, "cancelled", `Cancelled: ${when(b.starts_at)}, ${carOf(b)}`, `${nameOf(b)}${by === "customer" ? " cancelled online" : ` (cancelled by ${by})`}${reason ? `: ${reason}` : ""}`);
   if (by !== "customer") await textCustomer("booking_cancelled", b.customers, { when: when(b.starts_at), car: carOf(b) }, b.id).catch(() => null);
   if (fee) await textCustomer("cancel_fee", b.customers, { fee: `$${fee.fee.toFixed(2)}`, total: `$${fee.total.toFixed(2)}`, pay_link: payLink(fee.token) }, b.id).catch(() => null);
-  return { ok: true, fee: fee ? fee.total : null };
+  return { ok: true, fee: fee ? fee.total : onSite };
+}
+
+/** Owner fixes what a cancelled visit brought in (0 = nothing charged). Amounts entered here count as collected. */
+export async function setCancelFee(id: string, amount: number) {
+  const amt = Math.round(Number(amount) * 100) / 100;
+  if (!Number.isFinite(amt) || amt < 0 || amt > 1000) return { ok: false, error: "Enter an amount from $0 to $1,000." };
+  const [b] = await sbGet<{ status: string; paid_at: string | null }>(`bookings?select=status,paid_at&id=eq.${enc(id)}`).catch(() => []);
+  if (!b || b.status !== "cancelled") return { ok: false, error: "Only cancelled bookings can be changed here." };
+  const patch = amt === 0 ? { cancel_fee: 0, cancel_fee_waived: true, paid_at: null }
+    : { cancel_fee: amt, cancel_fee_waived: false, paid_at: b.paid_at ?? new Date().toISOString() };
+  const ok = await sbPatch("bookings", `id=eq.${enc(id)}`, patch);
+  return ok ? { ok: true } : { ok: false, error: "Couldn't save. Try again." };
 }
 
 /** Other cars booked on the same visit (empty for a single car). */

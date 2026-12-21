@@ -17,13 +17,16 @@ export default function ChangeBooking({ bookingId, name, date: initialDate, onCl
   const [reason, setReason] = useState(""); const [err, setErr] = useState(""); const [busy, setBusy] = useState(false);
   // Same-day cancellation: $30 + HST, on by default, waive it for emergencies or bad weather
   const sameDay = initialDate === new Intl.DateTimeFormat("en-CA", { timeZone: "America/Halifax" }).format(new Date());
-  const [chargeFee, setChargeFee] = useState(true);
+  // "pay" = text them a $30 + HST pay link; "site" = they paid you on the spot (any amount); "waive" = nothing
+  const [feeMode, setFeeMode] = useState<"pay" | "site" | "waive">("pay");
+  const [siteAmount, setSiteAmount] = useState("30");
   async function go() {
     setErr("");
     if (mode === "move" && !time) return setErr("Pick the new time");
+    if (mode === "cancel" && sameDay && feeMode === "site" && !(Number(siteAmount) > 0)) return setErr("Enter the amount they paid you");
     setBusy(true);
     const r = await fetch("/api/owner/manage", { method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(mode === "move" ? { bookingId, action: "move", start: halifaxIso(date, time) } : { bookingId, action: "cancel", reason, chargeFee: sameDay && chargeFee }) });
+      body: JSON.stringify(mode === "move" ? { bookingId, action: "move", start: halifaxIso(date, time) } : { bookingId, action: "cancel", reason, chargeFee: !sameDay ? false : feeMode === "pay" ? true : feeMode === "waive" ? false : Number(siteAmount) }) });
     const j = await r.json().catch(() => ({})); setBusy(false);
     if (!r.ok) return setErr(j.error || "Couldn't save");
     onClose(mode === "move" ? date : null);
@@ -48,11 +51,17 @@ export default function ChangeBooking({ bookingId, name, date: initialDate, onCl
             {sameDay && (
               <div className="rounded-xl p-3 flex flex-col gap-2" style={{ background: "#fff6dd" }}>
                 <p className="font-bold">Same-day cancellation</p>
-                <div className="grid grid-cols-2 gap-2">
-                  <button onClick={() => setChargeFee(true)} className="h-11 rounded-lg border font-bold text-sm" style={chip(chargeFee)}>Charge $30 + HST</button>
-                  <button onClick={() => setChargeFee(false)} className="h-11 rounded-lg border font-bold text-sm" style={chip(!chargeFee)}>Waive it</button>
+                <div className="grid grid-cols-3 gap-2">
+                  <button onClick={() => setFeeMode("pay")} className="h-11 rounded-lg border font-bold text-sm" style={chip(feeMode === "pay")}>$30 + HST link</button>
+                  <button onClick={() => setFeeMode("site")} className="h-11 rounded-lg border font-bold text-sm" style={chip(feeMode === "site")}>They paid me</button>
+                  <button onClick={() => setFeeMode("waive")} className="h-11 rounded-lg border font-bold text-sm" style={chip(feeMode === "waive")}>Waive it</button>
                 </div>
-                <p className="text-xs text-[#4a5878]">{chargeFee ? "They get a text with a link to pay $34.20. It shows under Waiting on payment in Money." : "Waived, e.g. an emergency or bad weather. Nothing is charged."}</p>
+                {feeMode === "site" && (
+                  <label className="flex flex-col gap-1 text-sm font-semibold">Amount they paid you on site ($)
+                    <input type="number" min="1" step="1" inputMode="decimal" value={siteAmount} onChange={(e) => setSiteAmount(e.target.value)} className="h-12 rounded-xl border px-3 text-base font-normal bg-white" style={{ borderColor: LINE }} />
+                  </label>
+                )}
+                <p className="text-xs text-[#4a5878]">{feeMode === "pay" ? "They get a text with a link to pay $34.20. It shows under Waiting on payment in Money." : feeMode === "site" ? "Recorded as paid in Money. Nothing is texted to them." : "Waived, e.g. an emergency or bad weather. Nothing is charged."}</p>
               </div>
             )}
           </>

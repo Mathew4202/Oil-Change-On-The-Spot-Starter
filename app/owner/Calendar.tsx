@@ -227,6 +227,14 @@ export default function Calendar({ owner, initialDate, bookFor }: { owner: strin
                 <span className="font-semibold">{c.name}</span> · {new Date(c.starts_at).toLocaleTimeString("en-CA", { hour: "numeric", minute: "2-digit", timeZone: "America/Halifax" })}
                 {c.fee > 0 ? <span className="text-[#9b1c1c]"> · ${c.fee.toFixed(2)} fee</span> : <span> · no fee</span>}
                 {c.reason ? <span className="text-[#4a5878]"> · {c.reason}</span> : null}
+                <button className="ml-2 underline text-[#1d3a6b] font-semibold" onClick={async () => {
+                  const v = window.prompt(`How much did ${c.name} pay you for this cancelled visit? Enter 0 for nothing.`, String(c.fee));
+                  if (v === null) return;
+                  const r = await fetch("/api/owner/manage", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ bookingId: c.id, action: "cancelFee", price: Number(v) }) });
+                  const j = await r.json().catch(() => ({}));
+                  if (!r.ok) { window.alert(j.error || "Couldn't save. Try again."); return; }
+                  load(date);
+                }}>Edit amount</button>
               </p>
             ))}
           </div>
