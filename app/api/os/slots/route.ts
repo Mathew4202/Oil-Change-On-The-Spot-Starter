@@ -19,7 +19,8 @@ export async function GET(req: NextRequest) {
     const extra = more.reduce((t, [j, a]) => t + jobMinutes(j, rules, (a || "").split("+")), 0);
     const visit = Math.min(600, Math.max(0, Number(q.get("visit") || 0)));   // a whole visit's minutes (several cars, from the manage page)
     const address = q.get("address");   // the drive to and from the visits next to it is counted when we know where the car is
-    const day = visit >= 30 ? await dayAvailability(date, { address, cars: 1, minutes: visit, filterInStock: false }) : more.length ? await dayAvailability(date, { address, cars: 1, minutes: jobMinutes(job, rules, (q.get("addons") || "").split(",")) + extra, filterInStock: false }) : await dayAvailability(date, {
+    const day = visit >= 30 ? await dayAvailability(date, { debug: q.get("debug") === "1", address, cars: 1, minutes: visit, filterInStock: false }) : more.length ? await dayAvailability(date, { address, cars: 1, minutes: jobMinutes(job, rules, (q.get("addons") || "").split(",")) + extra, filterInStock: false }) : await dayAvailability(date, {
+      debug: q.get("debug") === "1",
       address,
       cars: Math.min(5, Math.max(1, Number(q.get("cars") || 1))),
       minutes: jobMinutes(job, rules, (q.get("addons") || "").split(",")),
