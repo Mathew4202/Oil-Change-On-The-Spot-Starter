@@ -30,8 +30,10 @@ async function dayBusy(date: string, opts: DayOpts) {
   const ov = dayOverride?.value;
   const [oy, om, od] = date.split("-").map(Number);
   const overDow = new Date(Date.UTC(oy, om - 1, od)).getUTCDay();
-  const h: Hours[] = ov?.first_start && ov?.last_start
-    ? [...weekHours.filter((x) => x.dow !== overDow), { dow: overDow, firstStart: toMin(ov.first_start), lastStart: toMin(ov.last_start) }]
+  const validTime = (t?: string) => typeof t === "string" && /^\d{1,2}:\d{2}$/.test(t);
+  // an override only counts when both times are real times (a typo would otherwise close the whole day)
+  const h: Hours[] = validTime(ov?.first_start) && validTime(ov?.last_start)
+    ? [...weekHours.filter((x) => x.dow !== overDow), { dow: overDow, firstStart: toMin(ov!.first_start!), lastStart: toMin(ov!.last_start!) }]
     : weekHours;
   // where each visit is, so the drive to and from it can be counted (a visit with no known place counts no drive)
   const pts = await Promise.all(bookings.map((b) => geocode(b.address).catch(() => null)));
