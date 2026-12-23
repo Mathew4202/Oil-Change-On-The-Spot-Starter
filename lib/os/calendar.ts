@@ -13,6 +13,8 @@ export type DayOpts = { cars?: number; filterInStock?: boolean; now?: Date; minu
 async function dayBusy(date: string, opts: DayOpts) {
   const from = halifaxToDate(date, 0).toISOString();
   const to = halifaxToDate(date, 26 * 60).toISOString();   // covers late jobs running past midnight
+  // a date with its own hours (set in app_secrets as hours:DATE = {first_start, last_start}), else the weekday's hours
+  const [dayOverride] = await sbGet<{ value: { first_start?: string; last_start?: string } | null }>(`app_secrets?select=value&key=eq.${enc(`hours:${date}`)}`).catch(() => []);
   const [hours, bookings, off, closed, rules, holds] = await Promise.all([
     sbGet<{ dow: number; first_start: string; last_start: string }>("business_hours?select=dow,first_start,last_start"),
     sbGet<{ starts_at: string; ends_at: string; address: string | null }>(
@@ -24,7 +26,13 @@ async function dayBusy(date: string, opts: DayOpts) {
     sbGet<{ starts_at: string; ends_at: string }>(`slot_holds?select=starts_at,ends_at&status=eq.held&expires_at=gt.${new Date().toISOString()}&starts_at=lt.${to}&ends_at=gt.${from}${opts.ignoreHoldToken ? `&token=neq.${encodeURIComponent(opts.ignoreHoldToken)}` : ""}`).catch(() => []),
   ]);
   const r = Object.fromEntries(rules.map((x) => [x.key, Number(x.value)]));
-  const h: Hours[] = hours.map((x) => ({ dow: x.dow, firstStart: toMin(x.first_start), lastStart: toMin(x.last_start) }));
+  const weekHours: Hours[] = hours.map((x) => ({ dow: x.dow, firstStart: toMin(x.first_start), lastStart: toMin(x.last_start) }));
+  const ov = dayOverride?.value;
+  const [oy, om, od] = date.split("-").map(Number);
+  const overDow = new Date(Date.UTC(oy, om - 1, od)).getUTCDay();
+  const h: Hours[] = ov?.first_start && ov?.last_start
+    ? [...weekHours.filter((x) => x.dow !== overDow), { dow: overDow, firstStart: toMin(ov.first_start), lastStart: toMin(ov.last_start) }]
+    : weekHours;
   // where each visit is, so the drive to and from it can be counted (a visit with no known place counts no drive)
   const pts = await Promise.all(bookings.map((b) => geocode(b.address).catch(() => null)));
   const busy: Busy[] = [
