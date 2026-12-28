@@ -5,7 +5,7 @@
 // Pure, so the booking page, HQ and the server all use the same rule.
 export const SMALL_JOBS = ["wipers", "cabin_filter", "engine_filter", "battery", "coolant", "washer_fluid"];
 export const addonsFor = (job: string | null | undefined) =>
-  !job || job === "oil_change" ? ["tires", "rotation", ...SMALL_JOBS] : job === "rotation" ? ["oil_change", ...SMALL_JOBS] : SMALL_JOBS;
+  !job || job === "oil_change" ? ["tires", "rotation", "diagnostic", ...SMALL_JOBS] : job === "rotation" ? ["oil_change", ...SMALL_JOBS] : SMALL_JOBS;
 export const keepAddons = <T extends string>(job: string | null | undefined, addons: T[]): T[] => { const ok = addonsFor(job); return addons.filter((a) => ok.includes(a)); };
 /** A rotation with an oil change is one oil-change visit with a rotation add-on. */
 export function canonicalVisit<T extends string>(job: string, addons: T[]): { job: string; addons: T[] } {

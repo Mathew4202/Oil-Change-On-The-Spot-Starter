@@ -28,7 +28,7 @@ export const BookingBody = z.object({
   address: z.string().trim().min(4).max(200),
   car: z.object({ year: z.number().int().min(1980).max(2030), make: z.string().trim().min(1), model: z.string().trim().min(1), engine: z.string().trim().optional() }),
   job: z.enum(["oil_change", "seasonal", "parts", "diagnostic", "tires", "rotation"]).optional().default("oil_change"),
-  addons: z.array(z.enum(["wipers", "cabin_filter", "engine_filter", "battery", "tires", "rotation", "oil_change", "coolant", "washer_fluid"])).optional().default([]),
+  addons: z.array(z.enum(["wipers", "cabin_filter", "engine_filter", "battery", "tires", "rotation", "oil_change", "coolant", "washer_fluid", "diagnostic"])).optional().default([]),
   own: z.enum(["both", "oil", "filter"]).nullable().optional(),
   start: z.string().datetime(),
   cars: z.number().int().min(1).max(5).optional().default(1),
@@ -48,7 +48,7 @@ export const BookingBody = z.object({
   moreCars: z.array(z.object({
     car: z.object({ year: z.number().int().min(1980).max(2030), make: z.string().trim().min(1), model: z.string().trim().min(1), engine: z.string().trim().optional() }),
     job: z.enum(["oil_change", "seasonal", "parts", "diagnostic", "tires", "rotation"]).default("oil_change"),
-    addons: z.array(z.enum(["wipers", "cabin_filter", "engine_filter", "battery", "tires", "rotation", "oil_change", "coolant", "washer_fluid"])).default([]),
+    addons: z.array(z.enum(["wipers", "cabin_filter", "engine_filter", "battery", "tires", "rotation", "oil_change", "coolant", "washer_fluid", "diagnostic"])).default([]),
     own: z.enum(["both", "oil", "filter"]).nullable().optional(),
     notes: z.string().max(600).optional(),
     vin: z.string().max(25).optional(),        // snapped or typed for this car

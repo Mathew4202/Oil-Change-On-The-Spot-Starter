@@ -3,7 +3,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { familyPrice, setFamilyPrice } from "@/lib/os/family-price";
 import { currentOwner } from "@/lib/os/auth";
-import { bookingById, cancelBooking, setCancelFee, moveBooking, setPrice, editBooking, bookingForEdit, addCarsToVisit, removeCarFromVisit } from "@/lib/os/manage";
+import { bookingById, cancelBooking, setCancelFee, removeDiagnostic, addOilChange, moveBooking, setPrice, editBooking, bookingForEdit, addCarsToVisit, removeCarFromVisit } from "@/lib/os/manage";
 
 export const dynamic = "force-dynamic";
 
@@ -24,6 +24,8 @@ export async function POST(req: NextRequest) {
   if (!b) return NextResponse.json({ error: "Booking not found" }, { status: 404 });
   const r = action === "cancel" ? await cancelBooking(b, owner, String(reason || "").slice(0, 200), { chargeFee: typeof chargeFee === "number" ? chargeFee : chargeFee === true })
     : action === "cancelFee" ? await setCancelFee(b.id, Number(price))
+    : action === "removeDiagnostic" ? await removeDiagnostic(b.id)
+    : action === "addOil" ? await addOilChange(b.id)
     : action === "move" ? await moveBooking(b, String(start || ""), owner)
     : action === "familyPreview" ? await familyPrice(b.id)
     : action === "family" ? await setFamilyPrice(b.id, owner, on !== false, tell === true)

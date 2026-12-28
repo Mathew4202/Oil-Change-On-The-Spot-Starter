@@ -410,6 +410,12 @@ export default function Calendar({ owner, initialDate, bookFor }: { owner: strin
                       </div>
                       <div className="flex flex-wrap gap-2 items-start">
                         <button onClick={() => setEditing(j.id)} className="self-start mt-2 h-10 px-3 rounded-lg border border-[#c8d0e0] font-bold text-sm">Name, car, oil, notes</button>
+                        {j.job === "diagnostic" && (
+                          <button onClick={async () => { if (!window.confirm("Add an oil change to this visit? The oil goes on the bill.")) return; const r = await fetch("/api/owner/manage", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ bookingId: j.id, action: "addOil" }) }); const d = await r.json().catch(() => ({})); if (!r.ok) { window.alert(d.error || "Couldn't add it. Try again."); return; } load(date); }} className="self-start mt-2 h-10 px-3 rounded-lg border border-[#c8d0e0] font-bold text-sm">Add oil change</button>
+                        )}
+                        {j.job !== "diagnostic" && (j.addons ?? []).includes("diagnostic") && (
+                          <button onClick={async () => { if (!window.confirm("Take the diagnostic off this visit? Its $100 comes off the bill.")) return; const r = await fetch("/api/owner/manage", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ bookingId: j.id, action: "removeDiagnostic" }) }); const d = await r.json().catch(() => ({})); if (!r.ok) { window.alert(d.error || "Couldn't remove it. Try again."); return; } load(date); }} className="self-start mt-2 h-10 px-3 rounded-lg border border-[#c8d0e0] font-bold text-sm">Remove diagnostic</button>
+                        )}
                         <EditPrice id={j.id} lines={j.lines} onSaved={() => load(date)} />
                         <AddCars id={j.id} onSaved={() => load(date)} />
                         <FamilyPrice id={j.id} on={j.family} onSaved={() => load(date)} />

@@ -222,7 +222,7 @@ export default function BookingFlow() {
     setSlots(null); setSlot(null); setDayNote("");
     // a rotation with an oil change is an oil visit with the rotation added: the slot length follows that
     const visit = canonicalVisit(job, addons);
-    const extraQ = visit.job === "oil_change" ? visit.addons.filter((a) => a === "tires" || a === "rotation").join(",") : "";
+    const extraQ = visit.job === "oil_change" ? visit.addons.filter((a) => a === "tires" || a === "rotation" || a === "diagnostic").join(",") : "";
     const moreQ = more.map((x) => `${x.job}:${extraAddons(x).join("+")}`).join(",");
     fetch(`/api/os/slots?date=${date}&job=${visit.job}&addons=${extraQ}${moreQ ? `&more=${moreQ}` : ""}`).then((r) => r.json())
       .then((d) => { setSlots(d.slots || []); if (!d.open) setDayNote(d.reason || "No open times this day"); })
@@ -233,7 +233,7 @@ export default function BookingFlow() {
   const days = useMemo(() => Array.from({ length: 30 }, (_, i) => addDays(today(), i)), []);
 
   const jobsShown = services?.jobs ?? [{ id: "oil_change" as JobId, name: "Oil change", note: "" }];
-  const addonList = job === "parts" ? PARTS_ONLY : addonsFor(job).filter((a) => a === "tires" || a === "rotation" || a === "oil_change" || PARTS_ONLY.includes(a));
+  const addonList = job === "parts" ? PARTS_ONLY : addonsFor(job).filter((a) => a === "tires" || a === "rotation" || a === "oil_change" || a === "diagnostic" || PARTS_ONLY.includes(a));
 
   function next() {
     setErr("");
@@ -241,7 +241,7 @@ export default function BookingFlow() {
     if (step === 0 && engList && engList.length > 0 && !engine) return setErr("Pick your engine, or choose “Not sure”.");
     if (step === 0) for (const x of more) { const miss = extraCarMissing(x); if (miss) return setErr(miss); }
     if (step === 1 && job === "parts" && !addons.some((a) => PARTS_ONLY.includes(a))) return setErr("Pick at least one thing for us to do.");
-    if (step === 1 && job === "diagnostic" && problem.trim().length < 5) return setErr("Tell us a bit about what's going on with the car.");
+    if (step === 1 && (job === "diagnostic" || addons.includes("diagnostic")) && problem.trim().length < 5) return setErr("Tell us a bit about what's going on with the car.");
     if (step === 1) for (const x of more) { const miss = extraMissing(x); if (miss) return setErr(miss); }
     if (step === 2 && !slot) return setErr("Pick a time.");
     if (step === 3) {
@@ -270,7 +270,7 @@ export default function BookingFlow() {
         ...(more.length ? { moreCars: more.map((x) => ({ car: { year: Number(x.year), make: x.make, model: x.model, ...(x.engine && x.engine !== "unsure" ? { engine: x.engine } : {}) },
           job: x.job, addons: extraAddons(x), own: (x.job === "oil_change" || x.job === "seasonal") && x.own ? x.own : null, ...(x.vin && x.vin.length === 17 ? { vin: x.vin } : {}),
           ...(x.job === "diagnostic" ? { notes: `Problem: ${x.problem.trim()}` } : {}) })) } : {}),
-        start: slot.start, ...(hold && slot.start === hold.start ? { holdToken: hold.token } : {}), ...(refCode ? { refCode } : {}), ...(referredBy.trim() ? { referredBy: referredBy.trim().slice(0, 80) } : {}), payMode: payOnline && payNow ? "online" : "after", notes: [job === "diagnostic" && problem.trim() ? `Problem: ${problem.trim()}` : "", notes.trim()].filter(Boolean).join("\n").slice(0, 1000) || undefined, agreeTerms: agree,
+        start: slot.start, ...(hold && slot.start === hold.start ? { holdToken: hold.token } : {}), ...(refCode ? { refCode } : {}), ...(referredBy.trim() ? { referredBy: referredBy.trim().slice(0, 80) } : {}), payMode: payOnline && payNow ? "online" : "after", notes: [(job === "diagnostic" || addons.includes("diagnostic")) && problem.trim() ? `Problem: ${problem.trim()}` : "", notes.trim()].filter(Boolean).join("\n").slice(0, 1000) || undefined, agreeTerms: agree,
       }),
     });
     const j = await r.json().catch(() => ({}));
@@ -417,7 +417,7 @@ export default function BookingFlow() {
                 ))}
               </div>
 
-              {job === "diagnostic" && (
+              {(job === "diagnostic" || addons.includes("diagnostic")) && (
                 <label className={labelCls}>What&apos;s going on with the car?
                   <textarea value={problem} onChange={(e) => { setProblem(e.target.value.slice(0, 600)); setErr(""); }} rows={4}
                     placeholder="e.g. Check engine light came on yesterday, it shakes at idle and it's hard to start in the morning."
@@ -432,8 +432,8 @@ export default function BookingFlow() {
                   <div className="flex flex-col gap-2">
                     {addonList.map((id) => {
                       const on = addons.includes(id);
-                      const nameOf = services?.addons.find((a) => a.id === id)?.name ?? (id === "tires" ? "Tire change" : id);
-                      const want = id === "tires" ? "tire change" : id === "rotation" ? "tire rotation" : id === "oil_change" ? "oil change" : nameOf.toLowerCase().split(" ")[0];
+                      const nameOf = services?.addons.find((a) => a.id === id)?.name ?? (id === "tires" ? "Tire change" : id === "diagnostic" ? "Diagnostic" : id);
+                      const want = id === "tires" ? "tire change" : id === "rotation" ? "tire rotation" : id === "oil_change" ? "oil change" : id === "diagnostic" ? "diagnostic" : nameOf.toLowerCase().split(" ")[0];
                       const priced = quote?.lines.find((l) => l.label.toLowerCase().includes(want));
                       return (
                         <button key={id} aria-pressed={on} onClick={() => setAddons((a) => on ? a.filter((x) => x !== id) : [...a, id])}

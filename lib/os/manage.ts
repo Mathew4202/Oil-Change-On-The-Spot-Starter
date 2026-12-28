@@ -538,3 +538,50 @@ export async function removeCarFromVisit(b: ManagedBooking, by: string) {
   if (!r.ok) return { ok: false as const, error: (r as { error?: string }).error || "Couldn't remove that car" };
   return { ok: true as const, left: members.length - 1 };
 }
+
+type QuoteJson = { lines?: { label: string; amount: number }[]; profit?: number | null; cost?: number | null; [k: string]: unknown } | null;
+
+/** Owner: take the diagnostic off an oil change visit (its $100 line and the add-on). Works before or after the job starts. */
+export async function removeDiagnostic(id: string) {
+  const [b] = await sbGet<{ status: string; services: Record<string, unknown> | null; quote_breakdown: QuoteJson }>(
+    `bookings?select=status,services,quote_breakdown&id=eq.${enc(id)}`).catch(() => []);
+  if (!b) return { ok: false as const, error: "Booking not found" };
+  if (!["confirmed", "requested", "in_progress"].includes(b.status)) return { ok: false as const, error: "This job is already finished or cancelled" };
+  const svc = b.services ?? {};
+  const addons = Array.isArray(svc.addons) ? (svc.addons as string[]) : [];
+  if (svc.job !== "oil_change" || !addons.includes("diagnostic")) return { ok: false as const, error: "This visit has no diagnostic to take off" };
+  const q = b.quote_breakdown ?? {};
+  const lines = q.lines ?? [];
+  const idx = lines.findIndex((l) => l.label === "Diagnostic");
+  if (idx < 0) return { ok: false as const, error: "The diagnostic isn't on this bill. Reload and try again." };
+  const rate = Number((await rules()).hst_rate ?? 0.14);
+  const { totalsFor } = await import("@/lib/os/pricing-engine");
+  const gone = Number(lines[idx].amount);
+  const t = totalsFor(lines.filter((_, i) => i !== idx), rate, q.profit == null ? null : Number(q.profit) - gone);
+  const ok = await sbPatch("bookings", `id=eq.${enc(id)}`, { quote_breakdown: { ...q, ...t }, services: { ...svc, addons: addons.filter((a) => a !== "diagnostic") } });
+  return ok ? { ok: true as const } : { ok: false as const, error: "Couldn't save. Try again." };
+}
+
+/** Owner: a diagnostic visit becomes an oil change too (the oil lines are added to the bill; the diagnostic stays on it). */
+export async function addOilChange(id: string) {
+  const [b] = await sbGet<{ status: string; starts_at: string; cars: number | null; services: Record<string, unknown> | null; quote_breakdown: QuoteJson;
+    vehicles: { year: number | null; make: string | null; model: string | null; engine: string | null; spec_id: string | null } | null }>(
+    `bookings?select=status,starts_at,cars,services,quote_breakdown,vehicles(year,make,model,engine,spec_id)&id=eq.${enc(id)}`).catch(() => []);
+  if (!b) return { ok: false as const, error: "Booking not found" };
+  if (!["confirmed", "requested", "in_progress"].includes(b.status)) return { ok: false as const, error: "This job is already finished or cancelled" };
+  const svc = b.services ?? {};
+  if (svc.job !== "diagnostic") return { ok: false as const, error: "Only a diagnostic visit gets an oil change added" };
+  const v = b.vehicles;
+  if (!v?.year || !v.make || !v.model) return { ok: false as const, error: "This car's details are missing. Fix the car first." };
+  const { buildQuote } = await import("@/lib/os/quote-service");
+  const oil = (await buildQuote({ year: v.year, make: v.make, model: v.model, engine: v.engine, specId: v.spec_id, job: "oil_change", addons: [], own: null,
+    cars: b.cars ?? 1, date: halifaxDate(new Date(b.starts_at)) })).quote;
+  const rate = Number((await rules()).hst_rate ?? 0.14);
+  const q = b.quote_breakdown ?? {};
+  const { totalsFor } = await import("@/lib/os/pricing-engine");
+  const t = totalsFor([...(q.lines ?? []), ...oil.lines], rate, q.profit == null && oil.profit == null ? null : Number(q.profit ?? 0) + Number(oil.profit ?? 0));
+  const addons = Array.isArray(svc.addons) ? (svc.addons as string[]) : [];
+  const ok = await sbPatch("bookings", `id=eq.${enc(id)}`, { quote_breakdown: { ...q, ...t, cost: q.cost == null && oil.cost == null ? null : Number(q.cost ?? 0) + Number(oil.cost ?? 0) },
+    services: { ...svc, job: "oil_change", addons: [...addons.filter((a) => a !== "diagnostic"), "diagnostic"] } });
+  return ok ? { ok: true as const } : { ok: false as const, error: "Couldn't save. Try again." };
+}

@@ -46,7 +46,7 @@ const EURO = EURO_MAKES;
 
 export type QuoteRequest = {
   year: number; make: string; model: string; engine?: string | null; vehicleClass?: VehicleClass | null;
-  addons?: Addon["kind"][]; own?: "both" | "oil" | "filter" | null; km?: number | null;
+  addons?: (Addon["kind"] | "diagnostic")[]; own?: "both" | "oil" | "filter" | null; km?: number | null;   // diagnostic: a $100 check on an oil change visit
   job?: JobType;   // oil_change (default), parts (no oil change), diagnostic or tires
   inSeason?: boolean;   // the visit date falls in a seasonal window (oil + tires gets the bigger discount)
   cars?: number;   // same car, several vehicles (e.g. a fleet visit): everything but travel is per car
@@ -199,7 +199,7 @@ async function filterCostFor(part: string | null, before?: string | null): Promi
   return pickCost(part, links, one, (pn) => stock.filter((x) => normPart(x.part_number) === normPart(pn)).reduce((t, x) => t + Number(x.on_hand), 0));
 }
 
-export async function buildQuote(reqIn: QuoteRequest) {
+async function buildQuoteBase(reqIn: QuoteRequest) {
   // a rotation with an oil change is one oil-change visit with a rotation add-on
   const canon = canonicalVisit(reqIn.job ?? "oil_change", reqIn.addons ?? []);
   const req: QuoteRequest = { ...reqIn, job: canon.job as QuoteRequest["job"], addons: canon.addons as QuoteRequest["addons"] };
@@ -208,7 +208,7 @@ export async function buildQuote(reqIn: QuoteRequest) {
     const rules = await sbGet<{ key: string; value: number }>("pricing_rules?select=key,value");
     const r = Object.fromEntries(rules.map((x) => [x.key, Number(x.value)]));
     // every service takes the small add-ons (washer fluid is the cheaper with-a-service price unless it's a parts-only visit)
-    const items: Addon[] = (req.addons ?? []).filter((k) => k !== "tires").map((k) => k === "washer_fluid" && req.job !== "parts"
+    const items: Addon[] = ((req.addons ?? []).filter((k) => k !== "tires" && k !== "diagnostic") as Addon["kind"][]).map((k) => k === "washer_fluid" && req.job !== "parts"
       ? { kind: k, partCost: r.addon_price_washer_fluid_with_oil ?? 5 } : addonItem(k, r));
     const vc = (req.vehicleClass || detectClassFromModel(req.model, req.make) || "Sedan") as VehicleClass;
     const quote = quoteVisit({ job: req.job, items, distanceKm: req.km ?? null, vehicleClass: vc,
@@ -230,7 +230,7 @@ export async function buildQuote(reqIn: QuoteRequest) {
   const isEuro = EURO.includes(make);
   const vehicleClass = (req.vehicleClass || detectClassFromModel(req.model, req.make) || "Sedan") as VehicleClass;
   // Oil change + tire change on one visit: $15 off in season (the seasonal package), $10 off the rest of the year.
-  const kinds = (req.addons ?? []).filter((k) => k !== "tires");
+  const kinds = (req.addons ?? []).filter((k) => k !== "tires" && k !== "diagnostic") as Addon["kind"][];
   const withTires = req.job === "seasonal" || (req.addons ?? []).includes("tires");
   if (withTires) kinds.unshift("tires");
   // Washer fluid is $5 with an oil change ($10 on a parts-only visit)
@@ -313,4 +313,14 @@ export async function buildQuote(reqIn: QuoteRequest) {
   // Every engine we know for this car (the booking page always asks; "Not sure" prices the safest one)
   const engines = Array.from(new Set(rows.map((x) => x.engine).filter(Boolean))) as string[];
   return { quote, spec, engines, lookedUp, vehicleClass, rules: r };
+}
+
+/** An oil change can take a diagnostic on the same visit: its $100 is added to the quote here (not priced as a part). */
+export async function buildQuote(reqIn: QuoteRequest) {
+  const out = await buildQuoteBase(reqIn);
+  if (!(reqIn.addons ?? []).includes("diagnostic") || (reqIn.job ?? "oil_change") !== "oil_change") return out;
+  const { DIAGNOSTIC_FEE, totalsFor } = await import("@/lib/os/pricing-engine");
+  const rate = Number(out.rules.hst_rate ?? 0.14);
+  const lines = [...out.quote.lines, { label: "Diagnostic", amount: DIAGNOSTIC_FEE }];
+  return { ...out, quote: { ...out.quote, ...totalsFor(lines, rate, out.quote.profit == null ? null : out.quote.profit + DIAGNOSTIC_FEE) } };
 }

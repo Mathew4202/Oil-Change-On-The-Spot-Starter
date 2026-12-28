@@ -6,7 +6,8 @@ export function jobMinutes(job: string | undefined, r: Record<string, number>, a
   if (job === "rotation") return r.job_minutes_rotation ?? 60;
   if (job === "seasonal") return (r.job_minutes ?? 45) + (r.job_minutes_tires_addon ?? 45);
   // oil change, plus extra time when tires are swapped on the same visit
-  return (r.job_minutes ?? 45) + (addons.includes("tires") ? r.job_minutes_tires_addon ?? 45 : 0) + (addons.includes("rotation") ? r.job_minutes_rotation ?? 60 : 0);
+  return (r.job_minutes ?? 45) + (addons.includes("tires") ? r.job_minutes_tires_addon ?? 45 : 0) + (addons.includes("rotation") ? r.job_minutes_rotation ?? 60 : 0)
+    + (addons.includes("diagnostic") ? r.job_minutes_diagnostic ?? 60 : 0);
 }
 
 

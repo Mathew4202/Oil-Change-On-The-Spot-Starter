@@ -328,3 +328,12 @@ export function oilKeyFor(make: string | null | undefined, grade: string, oilSpe
   const euro = /^euro/i.test(grade) || (!!make && EURO_MAKES.some((m) => m.toLowerCase() === make.trim().toLowerCase()));
   return euro ? euroOilKey(make ?? "", grade, oilSpec) : grade;
 }
+
+/** The diagnostic fee, and a quote with lines added or taken off: totals and HST worked out again from the lines. */
+export const DIAGNOSTIC_FEE = SERVICE_PRICES.diagnostic;
+export function totalsFor(lines: Line[], hstRate: number, profit: number | null): { lines: Line[]; subtotal: number; hst: number; total: number; profit: number | null } {
+  const r2 = (n: number) => Math.round(n * 100) / 100;
+  const subtotal = r2(lines.reduce((t, l) => t + Number(l.amount), 0));
+  const hst = r2(subtotal * hstRate);
+  return { lines, subtotal, hst, total: r2(subtotal + hst), profit: profit == null ? null : r2(profit) };
+}
