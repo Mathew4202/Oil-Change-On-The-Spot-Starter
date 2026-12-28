@@ -558,7 +558,7 @@ export async function removeDiagnostic(id: string) {
   const { totalsFor } = await import("@/lib/os/pricing-engine");
   const gone = Number(lines[idx].amount);
   const t = totalsFor(lines.filter((_, i) => i !== idx), rate, q.profit == null ? null : Number(q.profit) - gone);
-  const ok = await sbPatch("bookings", `id=eq.${enc(id)}`, { quote_breakdown: { ...q, ...t }, services: { ...svc, addons: addons.filter((a) => a !== "diagnostic") } });
+  const ok = await sbPatch("bookings", `id=eq.${enc(id)}`, { quoted_total: t.total, quote_breakdown: { ...q, ...t }, services: { ...svc, addons: addons.filter((a) => a !== "diagnostic") } });
   return ok ? { ok: true as const } : { ok: false as const, error: "Couldn't save. Try again." };
 }
 
@@ -581,7 +581,7 @@ export async function addOilChange(id: string) {
   const { totalsFor } = await import("@/lib/os/pricing-engine");
   const t = totalsFor([...(q.lines ?? []), ...oil.lines], rate, q.profit == null && oil.profit == null ? null : Number(q.profit ?? 0) + Number(oil.profit ?? 0));
   const addons = Array.isArray(svc.addons) ? (svc.addons as string[]) : [];
-  const ok = await sbPatch("bookings", `id=eq.${enc(id)}`, { quote_breakdown: { ...q, ...t, cost: q.cost == null && oil.cost == null ? null : Number(q.cost ?? 0) + Number(oil.cost ?? 0) },
+  const ok = await sbPatch("bookings", `id=eq.${enc(id)}`, { quoted_total: t.total, quote_breakdown: { ...q, ...t, cost: q.cost == null && oil.cost == null ? null : Number(q.cost ?? 0) + Number(oil.cost ?? 0) },
     services: { ...svc, job: "oil_change", addons: [...addons.filter((a) => a !== "diagnostic"), "diagnostic"] } });
   return ok ? { ok: true as const } : { ok: false as const, error: "Couldn't save. Try again." };
 }
