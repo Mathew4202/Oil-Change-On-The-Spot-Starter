@@ -303,6 +303,8 @@ export default function MoneyScreen() {
               <p className="text-xs" style={{ color: MUTED }}>An estimate to plan with, not your filed return. You only get HST back on purchases you have a receipt for, so snap every receipt.</p>
             </section>
 
+            <FundCard hstOwing={s.hstOwing} profit={s.profit} label={data.period.label} />
+
             {data.unpaid.length > 0 && (
               <section className="rounded-2xl p-4 flex flex-col gap-2 border" style={{ background: "#fff6dd", borderColor: GOLD }}>
                 <h2 className="font-extrabold text-lg">Waiting on payment</h2>
@@ -326,6 +328,51 @@ export default function MoneyScreen() {
       </div>
       <OwnerNav />
     </div>
+  );
+}
+
+/** The $5,000 emergency fund (typed in from the bank) and what to put aside for taxes this period: HST owing plus about 12% of profit. */
+const TAX_RATE = 0.12, FUND_TARGET = 5000;
+function FundCard({ hstOwing, profit, label }: { hstOwing: number; profit: number; label: string }) {
+  const [saved, setSaved] = useState<number | null>(null); const [err, setErr] = useState("");
+  useEffect(() => { fetch("/api/owner/fund", { cache: "no-store" }).then((r) => r.json()).then((d) => setSaved(Number(d.saved) || 0)).catch(() => setSaved(0)); }, []);
+  async function update() {
+    setErr("");
+    const v = window.prompt("How much is in the emergency fund now?", saved != null ? String(saved) : "");
+    if (v == null || v.trim() === "" || !(Number(v) >= 0)) return;
+    const r = await fetch("/api/owner/fund", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ saved: Number(v) }) }).then((x) => x.json()).catch(() => ({ ok: false }));
+    if (r.ok) setSaved(Number(r.saved)); else setErr(r.error || "Couldn't save it. Try again.");
+  }
+  const fund = saved ?? 0;
+  const pct = Math.min(100, (fund / FUND_TARGET) * 100);
+  const hst = Math.max(0, hstOwing), income = Math.max(0, profit) * TAX_RATE, taxes = hst + income;
+  return (
+    <section className="bg-white rounded-2xl p-4 flex flex-col gap-4">
+      <div>
+        <h2 className="font-extrabold text-lg">Emergency fund and taxes</h2>
+        <p className="text-xs" style={{ color: MUTED }}>Owner pay isn&apos;t in here yet.</p>
+      </div>
+      <div className="flex flex-col gap-2">
+        <div className="flex justify-between items-baseline gap-2">
+          <span className="font-bold">Emergency fund</span>
+          <span className="text-[15px]"><strong>{money(fund, false)}</strong> of {money(FUND_TARGET, false)}</span>
+        </div>
+        <div className="h-3 rounded-full bg-[#eef1f6]"><div className="h-3 rounded-full" style={{ width: `${Math.max(2, pct)}%`, background: GOOD }} /></div>
+        <p className="text-sm" style={{ color: MUTED }}>{fund >= FUND_TARGET ? "Full. Extra money goes to the next step." : `${money(FUND_TARGET - fund, false)} to go.`}</p>
+        <button onClick={update} className="h-11 rounded-xl border font-bold" style={{ borderColor: LINE, color: NAVY }}>Update the amount in the fund</button>
+        {err && <p className="text-sm font-semibold" style={{ color: BAD }} role="status">{err}</p>}
+      </div>
+      <div className="flex flex-col gap-2 border-t pt-3" style={{ borderColor: "#eef1f6" }}>
+        <span className="font-bold">Put aside for taxes · {label}</span>
+        <Row label="HST owing (from above)" value={money(hst)} />
+        <Row label={`Income tax, about ${TAX_RATE * 100}% of profit`} value={money(income)} />
+        <div className="border-t pt-2 flex justify-between items-baseline" style={{ borderColor: "#eef1f6" }}>
+          <span className="font-bold">Move to tax savings</span>
+          <span className="text-xl font-extrabold">{money(taxes)}</span>
+        </div>
+        <p className="text-xs" style={{ color: MUTED }}>An estimate. Profit here is before tax and before owner pay.</p>
+      </div>
+    </section>
   );
 }
 

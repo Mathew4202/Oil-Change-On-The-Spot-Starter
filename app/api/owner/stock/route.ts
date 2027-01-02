@@ -5,6 +5,7 @@ import { sbGet, sbGetAll, sbInsert, sbPatch, enc } from "@/lib/os/db";
 import { halifaxDate, halifaxToDate } from "@/lib/os/slots";
 import { addonNeeds, sumNeeds, onShelf } from "@/lib/os/addon-needs";
 import { oilKeyFor } from "@/lib/os/pricing-engine";
+import { extraFitRows } from "@/lib/os/part-cars";
 
 export const dynamic = "force-dynamic";
 type Part = { id: string; part_number: string; brand: string | null; description: string | null; category: string | null; on_hand: number; unit: string | null; oil_grade: string | null; reorder_at: number | null;
@@ -93,6 +94,7 @@ export async function GET() {
   ].map((x) => ({ ...x, buy: Math.max(0, Math.round((x.need - x.have) * 10) / 10) })).sort((a, b) => b.buy - a.buy);
   // what we last paid and the store's retail price (add-on parts are charged at retail with tax + labour)
   const quotes = await sbGetAll<{ part_id: string; our_cost: number | null; retail: number | null; supplier: string | null }>("part_quotes?select=part_id,our_cost,retail,supplier&order=checked_at.desc,id").catch(() => []);
+  const extraFit = await extraFitRows().catch(() => []);   // filters saved next to a car's main one
   for (const p of parts) {
     const qs = quotes.filter((q) => q.part_id === p.id);
     p.paid = qs.find((q) => q.our_cost != null)?.our_cost ?? null;
@@ -100,7 +102,7 @@ export async function GET() {
     p.store = storeName(qs[0]?.supplier, p.brand) ?? stores[storeKey(p.part_number)] ?? null;
     // every car we know takes this filter (or one linked as the same part)
     const col = p.category === "oil_filter" ? "oil_filter_part" : p.category === "cabin_filter" ? "cabin_filter_part" : p.category === "engine_filter" ? "air_filter_part" : null;
-    if (col) p.fits = carsFor(fitRows, sameParts(p.part_number, links), col);
+    if (col) p.fits = carsFor([...fitRows, ...extraFit.filter((e) => e.col === col).map((e) => e.row)], sameParts(p.part_number, links), col);
   }
   // Restock for next month: what each part has used per month over the last 3 months (jobs take it off the shelf),
   // then what's short once the reorder level is kept. Oil is bought in boxes (4 x 5 L by default).
@@ -204,7 +206,7 @@ export async function POST(req: NextRequest) {
     if (body.action === "cars") return NextResponse.json({ ok: true, cars: await carsUsing(p.part_number, col) });
     if (body.action === "carFind") return NextResponse.json({ ok: true, found: await findCars(String(body.q || "").slice(0, 80), col) });
     if (body.action === "carSetModel") { const r = await setModelCarPart(String(body.specId || ""), col, p.part_number); return NextResponse.json(r, { status: r.ok ? 200 : 400 }); }
-    const r = await setCarPart(String(body.specId || ""), col, p.part_number, body.on !== false);
+    const r = await setCarPart(String(body.specId || ""), col, p.part_number, body.on !== false, body.mode === "replace" ? "replace" : "add");
     return NextResponse.json(r, { status: r.ok ? 200 : 400 });
   }
   if (body.action === "fits") {   // a filter from a receipt: which car it fits
