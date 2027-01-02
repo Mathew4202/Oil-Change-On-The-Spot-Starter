@@ -66,17 +66,15 @@ export async function carsUsing(partNumber: string, col: CarCol) {
 /** Find cars to add: every word has to match the make, model, engine or a year in the car's range. Shows the main filter and any others. */
 export async function findCars(q: string, col: CarCol) {
   const words = q.toLowerCase().split(/\s+/).filter(Boolean);
-  if (!words.length) return [];
-  // every word must match in the database too, so a common make (Hyundai) can't push the right car past the row limit
   const names = words.filter((w) => !/^\d{4}$/.test(w));
-  const years = words.filter((w) => /^\d{4}$/.test(w)).map(Number);
-  const clauses = [
-    ...names.map((w) => `or(make.ilike.*${enc(w)}*,model.ilike.*${enc(w)}*,engine.ilike.*${enc(w)}*)`),
-    ...years.map((y) => `year_from.lte.${y}`),
-  ];
-  const rows = await sbGet<CarSpec>(`vehicle_specs?select=${COLS}&and=(${clauses.join(",")})&limit=400`).catch(() => []);
+  if (!names.length) return [];
+  // one plain lookup per word (the form this search always used). The smallest set holds every match, since the
+  // rest of the words are checked below. Errors are not caught here, so a failed lookup shows up on the screen.
+  const sets = await Promise.all(names.map((w) =>
+    sbGet<CarSpec>(`vehicle_specs?select=${COLS}&or=(make.ilike.*${enc(w)}*,model.ilike.*${enc(w)}*)&limit=1000`)));
+  const pool = sets.reduce((a, b) => (b.length < a.length ? b : a));
   const also = new Map((await loadExtras(col)).map((e) => [e.specId, e.parts]));
-  return rows
+  return pool
     .filter((s) => words.every((w) => {
       if (/^\d{4}$/.test(w)) { const y = Number(w); return (s.year_from ?? 0) <= y && (s.year_to ?? s.year_from ?? 9999) >= y; }
       return carLabel(s).toLowerCase().includes(w);
