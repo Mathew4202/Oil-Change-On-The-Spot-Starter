@@ -67,8 +67,14 @@ export async function carsUsing(partNumber: string, col: CarCol) {
 export async function findCars(q: string, col: CarCol) {
   const words = q.toLowerCase().split(/\s+/).filter(Boolean);
   if (!words.length) return [];
-  const first = words.find((w) => !/^\d{4}$/.test(w)) ?? words[0];
-  const rows = await sbGet<CarSpec>(`vehicle_specs?select=${COLS}&or=(make.ilike.*${enc(first)}*,model.ilike.*${enc(first)}*)&limit=400`).catch(() => []);
+  // every word must match in the database too, so a common make (Hyundai) can't push the right car past the row limit
+  const names = words.filter((w) => !/^\d{4}$/.test(w));
+  const years = words.filter((w) => /^\d{4}$/.test(w)).map(Number);
+  const clauses = [
+    ...names.map((w) => `or(make.ilike.*${enc(w)}*,model.ilike.*${enc(w)}*,engine.ilike.*${enc(w)}*)`),
+    ...years.map((y) => `year_from.lte.${y}`),
+  ];
+  const rows = await sbGet<CarSpec>(`vehicle_specs?select=${COLS}&and=(${clauses.join(",")})&limit=400`).catch(() => []);
   const also = new Map((await loadExtras(col)).map((e) => [e.specId, e.parts]));
   return rows
     .filter((s) => words.every((w) => {
